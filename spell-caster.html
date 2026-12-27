@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spell Caster</title>
+<style>
+:root{--ink:#0b1418;--paper:#f2ebdc;--dim:#a9b9b8;--line:#3d5c66;--p0:#ffb04a;--p1:#6fdccb;--bad:#ff8f7a;--good:#9be29f;--gold:#ffd27a;
+ --serif:"Palatino Linotype","Book Antiqua",Palatino,Georgia,serif;--glass:linear-gradient(180deg,#1b323af5,#101d22f5)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--ink);color:var(--paper);font:16px/1.45 system-ui,"Segoe UI",sans-serif;overflow:hidden}
+h1,h2,.serif{font-family:var(--serif);font-weight:400;line-height:1.15;margin:0}
+p{margin:0}.dim{color:var(--dim);font-size:14px}
+#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);opacity:0;transition:opacity .5s}
+#cam.on{opacity:.16}#cam.on.draw{opacity:.5}
+#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+body.drawing #c{cursor:crosshair}
+
+/* Buttons and boxes */
+button,select,input{font:inherit;color:var(--paper);background:#1d343b;border:1px solid #4b6b74;border-radius:10px;padding:10px 16px;min-width:0}
+input[type=checkbox]{width:18px;height:18px;padding:0;accent-color:var(--p0)}
+button{cursor:pointer;transition:transform .12s,background .12s}
+button:hover:not(:disabled){background:#2a4850;transform:translateY(-1px)}
+button:active:not(:disabled){transform:translateY(1px)}
+button:disabled{opacity:.45;cursor:default}
+button.main{background:linear-gradient(180deg,#ffc56e,#f59a2c);border-color:#ffd9a0;color:#2a1803;font-weight:700;box-shadow:0 6px 18px #f59a2c44}
+button.main:hover:not(:disabled){background:linear-gradient(180deg,#ffd38c,#ffab45)}
+input:focus,select:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px #ffd27a40}
+:focus-visible{outline:3px solid var(--paper);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+/* Names and hearts at the top */
+#hud{position:fixed;top:0;left:0;right:0;padding:14px 18px;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:14px;align-items:start;pointer-events:none}
+.who{--c:var(--p0);display:flex;gap:12px;align-items:center;width:100%;max-width:460px;min-width:0;padding:7px 16px 7px 7px;border-radius:40px 14px 14px 40px;background:linear-gradient(90deg,#0a1519e6,#0a151980);border:1px solid #ffffff17;transition:box-shadow .3s,border-color .3s}
+.who.r{--c:var(--p1);grid-column:3;flex-direction:row-reverse;text-align:right;justify-self:end;padding:7px 7px 7px 16px;border-radius:14px 40px 40px 14px;background:linear-gradient(270deg,#0a1519e6,#0a151980)}
+.who.on{border-color:var(--c);box-shadow:0 0 24px -4px var(--c)}
+.face{flex:none;width:58px;height:58px;border-radius:50%;border:2px solid var(--c);background:#0b1418;overflow:hidden}
+.face canvas{width:100%;height:100%;display:block}
+.col{flex:1;min-width:0}
+.who .nm{font-size:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hearts{display:flex;gap:5px;align-items:center;min-height:27px;margin:5px 0 3px}
+.r .hearts{flex-direction:row-reverse}
+.hearts svg{flex:none;width:27px;height:25px;fill:#1c2d33;stroke:#3d5c66;stroke-width:1.5;transition:fill .25s}
+.hearts svg.on{fill:#ff5d6c;stroke:#ffc2c7;filter:drop-shadow(0 0 5px #ff5d6c99)}
+.hearts svg.pop{animation:heartPop .6s ease-out}
+@keyframes heartPop{0%{transform:scale(1.7);fill:#fff}60%{transform:scale(.7)}}
+.hearts span{font-size:20px;line-height:1;margin:0 3px}
+.stats{display:flex;align-items:center;justify-content:space-between;gap:0 12px;flex-wrap:wrap}
+.r .stats,.r .bolts{flex-direction:row-reverse}
+.bolts{display:flex;gap:1px;align-items:center}
+.bolts svg{flex:none;width:17px;height:25px;fill:#1c2d33;stroke:#3d5c66;stroke-width:1.3;transition:fill .25s}
+.bolts svg.on{fill:#ffe45c;stroke:#fff6c4;filter:drop-shadow(0 0 5px #ffe45caa)}
+.bolts svg.pop{animation:heartPop .6s ease-out}
+.fx{font-size:13px;min-height:19px;color:var(--dim)}
+#round{align-self:center;margin-top:8px;padding:5px 14px;border-radius:20px;background:#0a1519d9;border:1px solid #ffffff1f;font-size:12.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);white-space:nowrap}
+#round.final{color:#2a0d06;background:var(--bad);border-color:#ffc2b5;font-weight:700}
+#prompt{position:fixed;top:104px;left:0;right:0;text-align:center;font-size:27px;padding:0 20px;pointer-events:none;text-shadow:0 2px 14px #000,0 0 34px #000}
+
+/* Spell card */
+#card{position:fixed;top:154px;left:50%;width:min(410px,calc(100vw - 32px));transform:translateX(-50%);display:grid;grid-template-columns:auto 1fr;gap:5px 16px;align-items:center;padding:14px 18px 14px 14px;pointer-events:none;
+ background:#13232a;background:linear-gradient(160deg,color-mix(in srgb,var(--tint) 17%,#14252b),#0f1c21 72%);border:1.5px solid var(--tint,var(--line));border-radius:16px;box-shadow:0 0 0 4px #0b141899,0 0 36px -6px var(--tint,#0000),0 18px 40px #000a;animation:cardIn .4s cubic-bezier(.2,1.4,.4,1)}
+@keyframes cardIn{from{transform:translateX(-50%) translateY(-14px) scale(.88);opacity:0}}
+#card .disc{grid-row:span 4;width:92px;height:92px;border-radius:50%;display:grid;place-items:center;font-size:54px;line-height:1;background:#0b1418;background:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--tint) 50%,#0b1418),#0b1418 78%);border:1.5px solid var(--tint,var(--line));box-shadow:inset 0 0 18px #0009}
+#card .top,#card .foot{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.chip{padding:2px 11px;border-radius:20px;font-size:13px;font-weight:700;background:var(--tint,var(--dim));color:#10181b}
+#cp{font-size:13.5px;color:var(--dim)}
+#card h2{font-size:22px;overflow-wrap:anywhere}#card h2.long{font-size:17px}
+#cw{font-style:italic;color:#d8e2df;font-size:14.5px}
+#cm{display:flex;gap:3px}#cm b{width:8px;height:8px;border-radius:50%;background:#ffffff22}#cm b.on{background:var(--gold);box-shadow:0 0 6px #ffd27aaa}
+#cb{font-size:13px;color:var(--dim)}
+
+/* Judge Hoot's ruling */
+#rule{position:fixed;top:104px;left:50%;width:min(540px,calc(100vw - 32px));transform:translateX(-50%);text-align:center;display:grid;gap:8px;padding:12px 18px 14px;pointer-events:none;
+ background:var(--glass);border:1.5px solid var(--tint,var(--line));border-radius:16px;box-shadow:0 0 0 4px #0b141899,0 0 36px -8px var(--tint,#0000),0 18px 40px #000a}
+#rule .hd{font-size:12.5px;letter-spacing:.11em;text-transform:uppercase;color:var(--dim)}
+#rq{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:stretch;overflow-wrap:anywhere}
+.side{display:grid;align-content:center;gap:2px;padding:8px 10px;border-radius:10px;background:#0b1418;background:color-mix(in srgb,var(--c) 13%,#0b1418);border:1px solid var(--c)}
+.side small{color:var(--c);font-size:12px;font-weight:700;letter-spacing:.04em}
+.vs{align-self:center;font:italic 700 15px var(--serif);color:var(--dim)}
+#rv{justify-self:center;margin:5px 0 3px;padding:3px 16px 0;font-size:30px;letter-spacing:.07em;text-transform:uppercase;color:var(--tint);border:3px solid var(--tint);border-radius:10px;transform:rotate(-3deg)}
+#rule.done #rv{animation:stamp .38s cubic-bezier(.2,1.5,.4,1)}
+@keyframes stamp{from{transform:rotate(-3deg) scale(2.4);opacity:0}}
+#rule:not(.done) #rv{border-color:transparent;transform:none;font-size:20px;letter-spacing:0;text-transform:none;color:var(--dim)}
+#rule:not(.done) #rv::after{content:"...";animation:blink 1s ease-in-out infinite}
+@keyframes blink{50%{opacity:.25}}
+#rw{font-size:17px}#rb{font-size:13px}#ro{font-size:20px}#ro:empty{display:none}
+#rule.small .hd,#rule.small #rq,#rule.small #rb{display:none}
+
+/* Where you type or say your spell */
+#dock{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:min(700px,calc(100vw - 24px));padding:14px 16px;background:var(--glass);border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 50px #000b,inset 0 1px 0 #ffffff14}
+#dock form{display:flex;gap:8px;margin:10px 0 8px}
+#txt{flex:1;font-size:18px;padding:12px 14px;background:#0b171b}
+#timer{height:5px;background:#060c0e;border-radius:3px;overflow:hidden}#timer i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--gold),var(--paper))}
+#timer.low i{background:var(--bad)}
+#mic::before{content:"🎤 "}#rand::before{content:"🎲 "}
+#boost[aria-pressed=true]{background:#ffe45c;border-color:#fff6c4;color:#2a2203;font-weight:700;box-shadow:0 0 14px #ffe45c88}
+#mic.on{background:var(--bad);border-color:var(--bad);color:#2b0b05}
+#legend{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center}
+#legend svg{width:38px;height:32px;fill:none;stroke:var(--paper);stroke-width:3;stroke-linejoin:round;stroke-linecap:round;display:block;margin:auto}
+#tools{position:fixed;right:16px;bottom:16px;display:flex;gap:8px}
+#tools button{padding:7px 12px;font-size:14px;background:#0a1519cc;border-color:#ffffff24;color:var(--dim)}
+#aiDot{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:20px;background:#0a1519cc;border:1px solid #ffffff24;font-size:13px;color:var(--dim);cursor:help}
+#aiDot::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--c,var(--dim));box-shadow:0 0 8px var(--c,#0000)}
+
+/* Start and end screens */
+.over{position:fixed;inset:0;overflow:auto;display:grid;padding:20px;background:radial-gradient(ellipse at center,#0a121466,#070c0ee0)}
+.sheet{margin:auto;width:min(640px,100%);display:grid;gap:16px;padding:26px 28px;background:linear-gradient(180deg,#1a3038f7,#0f1c21f7);border:1px solid var(--line);border-radius:18px;box-shadow:0 30px 80px #000c,inset 0 1px 0 #ffffff14}
+.hero{text-align:center}
+.hero h1{font-size:clamp(40px,8vh,60px);letter-spacing:.02em;color:var(--gold);background:linear-gradient(180deg,#fff3d0,#ffc56e 55%,#e08a22);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 4px 18px #f59a2c55)}
+.hero .tag{font-size:17px;color:#d8e2df;margin-top:2px}
+.how{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.how li{display:grid;gap:3px;justify-items:center;align-content:start;text-align:center;padding:12px 8px;border-radius:12px;background:#0b171b99;border:1px solid #ffffff14;font-size:13px;color:var(--dim)}
+.how b{font-size:28px;line-height:1.1;font-weight:400}
+.how strong{color:var(--paper);font-size:15px;font-weight:600}
+.names{display:grid;grid-template-columns:1fr 1fr;gap:12px}.names label{display:grid;gap:4px;font-size:13px;color:var(--dim)}
+.names label:first-child input{border-color:#ffb04a99}.names label:last-child input{border-color:#6fdccb99}
+.cta{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+button.big{display:grid;gap:1px;padding:13px 16px;font-size:18px;border-radius:12px}
+button.big small{font-size:12.5px;font-weight:400;opacity:.85}
+#aiMsg{font-size:14px;text-align:center;color:var(--dim)}
+#aiMsg::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;background:var(--dim)}
+#aiMsg.ok::before{background:var(--good);box-shadow:0 0 8px var(--good)}#aiMsg.off::before{background:var(--gold)}
+#aiMsg.bad{color:var(--bad)}#aiMsg.bad::before{background:var(--bad)}
+.opt{border-top:1px solid #ffffff17;padding-top:14px;display:grid;gap:8px}
+summary{cursor:pointer;color:var(--dim);font-size:14px}
+details .in{display:grid;gap:10px;margin-top:12px}
+#meter{height:8px;background:#060c0e;border-radius:4px;overflow:hidden}#meter i{display:block;height:100%;width:0;background:var(--good)}
+.win{text-align:center}.cup{font-size:52px;line-height:1.1}
+#ew{font-size:40px;color:var(--gold)}
+#paper{display:grid;gap:8px;padding:14px 20px 12px;color:#221a12;border-radius:4px;transform:rotate(-1.2deg);box-shadow:0 14px 34px #000a;background:#f2ebdc repeating-linear-gradient(0deg,#0000 0 3px,#0000000b 3px 4px)}
+.mast{font:700 13px var(--serif);letter-spacing:.32em;text-transform:uppercase;text-align:center;padding:4px 0;border-top:1px solid #221a12;border-bottom:3px double #221a12}
+#ph{font:700 26px/1.12 var(--serif);text-wrap:balance}
+#pt{font:16.5px/1.5 var(--serif)}
+#pb{font-size:12px;color:#6b5d4c;letter-spacing:.04em}
+
+@media(max-width:1000px){#tools{bottom:auto;top:98px;right:12px}#tools button{padding:5px 9px;font-size:13px}#prompt{padding:0 150px}}
+@media(max-height:720px){.sheet{gap:12px;padding:18px 24px}.hero h1{font-size:42px}.how li{padding:8px}.how b{font-size:24px}.opt{padding-top:10px;gap:6px}#rule{gap:6px;padding:10px 16px 12px}#rv{font-size:26px;margin:3px 0 1px}}
+@media(max-width:760px){#prompt{top:140px;padding:0 16px}#card{top:186px}#rule{top:140px}.face,#round{display:none}.who,.who.r{padding:7px 12px;border-radius:12px}}
+@media(max-width:560px){#hud{gap:10px}#prompt{font-size:20px}#card .disc{width:64px;height:64px;font-size:38px}.names,.cta,.how{grid-template-columns:1fr}.sheet{padding:18px}#rv{font-size:24px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<video id="cam" autoplay playsinline muted></video>
+<canvas id="c"></canvas>
+
+<div id="hud" hidden>
+  <div class="who" id="w0"><div class="face"><canvas id="pf0" width="116" height="116"></canvas></div><div class="col"><div class="nm serif" id="n0"></div><div class="stats"><div class="hearts" id="h0" role="img"></div><div class="bolts" id="e0" role="img"></div></div><div class="fx" id="f0"></div></div></div>
+  <div id="round" hidden></div>
+  <div class="who r" id="w1"><div class="face"><canvas id="pf1" width="116" height="116"></canvas></div><div class="col"><div class="nm serif" id="n1"></div><div class="stats"><div class="hearts" id="h1" role="img"></div><div class="bolts" id="e1" role="img"></div></div><div class="fx" id="f1"></div></div></div>
+</div>
+<div id="prompt" class="serif" role="status"></div>
+<div id="card" hidden>
+  <div class="disc" id="ce"></div>
+  <div class="top"><span class="chip" id="cs"></span><span id="cp"></span></div>
+  <h2 id="cn"></h2>
+  <div id="cw"></div>
+  <div class="foot"><span id="cm" aria-hidden="true"></span><span id="cb"></span></div>
+</div>
+<div id="rule" hidden role="status">
+  <div class="hd">🦉 Judge Hoot's ruling</div>
+  <div id="rq"><div class="side" id="rA"><small id="r0"></small><span id="rs"></span></div><span class="vs">VS</span><div class="side" id="rB"><small id="r1"></small><span id="ra"></span></div></div>
+  <div id="rv" class="serif"></div><div id="rw"></div><div id="ro" class="serif"></div><div class="dim" id="rb"></div>
+</div>
+
+<div id="dock" hidden>
+  <div id="legend">
+    <div><svg viewBox="0 0 38 32"><path d="M19 3 35 29H3Z"/></svg>Triangle<div class="dim">Attack</div></div>
+    <div><svg viewBox="0 0 38 32"><circle cx="19" cy="16" r="13"/></svg>Circle<div class="dim">Shield</div></div>
+    <div><svg viewBox="0 0 38 32"><path d="M2 25 11 6l8 19 8-19 9 19"/></svg>Zigzag<div class="dim">Lasting curse</div></div>
+  </div>
+  <div id="say" hidden>
+    <div id="timer"><i></i></div>
+    <form id="form"><input id="txt" autocomplete="off" maxlength="70"><button type="button" id="mic">Speak</button><button class="main" id="go">Cast</button></form>
+    <div class="row"><button type="button" id="boost" aria-pressed="false" hidden>Power up: +1 ❤️ for 1 ⚡</button><button type="button" id="rand">Surprise me</button><span class="dim" id="hint" role="status"></span></div>
+  </div>
+</div>
+<div id="tools" hidden><span id="aiDot" role="status" hidden>AI</span><button id="mute">Sound on</button><button id="quit">Quit</button></div>
+
+<div class="over" id="title"><div class="sheet">
+  <div class="hero"><h1>Spell Caster</h1><p class="tag">Invent any spell you can imagine. An AI owl decides if it works.</p></div>
+  <ol class="how">
+    <li><b>💬</b><strong>1. Say a spell</strong>Anything, like “Angry crows stealing your lunch”</li>
+    <li><b>🛡️</b><strong>2. Your rival answers</strong>They say what would stop it</li>
+    <li><b>🦉</b><strong>3. Judge Hoot decides</strong>The AI referee rules if it works</li>
+  </ol>
+  <div class="names">
+    <label>Left wizard<input id="in0" maxlength="16" value="Wizard One"></label>
+    <label>Right wizard<input id="in1" maxlength="16" value="Wizard Two"></label>
+  </div>
+  <div class="cta"><button class="main big" id="one">Duel Professor Fizzle<small>Play against the AI wizard</small></button><button class="big" id="two">Duel a friend<small>Two players, one laptop</small></button></div>
+  <p id="aiMsg" role="status">Checking for AI</p>
+  <div class="opt">
+    <div class="row"><button id="vBtn">Check my voice</button>
+      <select id="lang" aria-label="Voice language"><option value="en-IN">English (India)</option><option value="en-PK">English (Pakistan)</option><option value="en-US">English (US)</option><option value="ur-PK">Urdu (Pakistan)</option></select></div>
+    <div id="meter" hidden><i></i></div>
+    <p class="dim" id="vMsg" role="status">Off. You can type your spells. Chrome sends speech to Google to turn it into text.</p>
+  </div>
+  <details class="opt" id="more"><summary>More options</summary><div class="in">
+    <div class="row"><label for="style">Professor Fizzle's style</label>
+      <select id="style"><option value="funny">Funny everyday things</option><option value="magic">Real magic fight</option><option value="riddle">Riddles</option><option value="logic">Logic and maths questions</option><option value="mix">Mix of everything</option></select></div>
+    <p class="dim" id="styleMsg" role="status"></p>
+    <label class="row"><input type="checkbox" id="drawBox">Draw a shape in the air before each spell</label>
+    <div class="row" id="camRow" hidden><button id="camBtn">Turn on hand drawing</button><span class="dim" id="camMsg" role="status">Off. You can draw with the mouse.</span></div>
+  </div></details>
+</div></div>
+
+<div class="over" id="end" hidden><div class="sheet">
+  <div class="win"><div class="cup">🏆</div><h1 id="ew"></h1></div>
+  <article id="paper"><div class="mast">The Daily Owl</div><h2 id="ph"></h2><p id="pt"></p><small id="pb"></small></article>
+  <p id="eb" class="dim"></p>
+  <div class="row"><button class="main" id="again">Rematch</button><button id="menu">Back to start</button></div>
+</div></div>
+<script>
+const $=id=>document.getElementById(id);
+const rnd=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.floor(Math.random()*a.length)],clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let pace=1;const sleep=ms=>new Promise(r=>setTimeout(r,ms*pace));
+
+/* ================= Spell rules. Swap interpret() for an AI call later: it only has to return the same card. ================= */
+const EL={
+ fire:{c:'#ff7a3c',weak:['water','ice','earth'],say:['Somebody call the fire brigade!','That is going to leave a scorch mark!']},
+ ice:{c:'#9fe4ff',weak:['fire','light'],say:['Wrap up warm!','A very cold reception!']},
+ water:{c:'#4aa8ff',weak:['ice','storm','nature'],say:['Hope you brought an umbrella!','Everything is soggy now!']},
+ storm:{c:'#ffe45c',weak:['earth','tech'],say:['The weather has taken a side!','Hold on to your hat!']},
+ earth:{c:'#c99a66',weak:['water','nature'],say:['The ground has had enough!','Rock solid spellwork!']},
+ nature:{c:'#7fd069',weak:['fire','beast','ice'],say:['The garden fights back!','Nature is not happy!']},
+ beast:{c:'#ffb566',weak:['predator','food','mind','fire'],say:['Release the animals!','Nobody trained these!']},
+ tech:{c:'#a9b8d6',weak:['water','storm'],say:['The machines are loose!','Sparks are flying!']},
+ food:{c:'#ff9a8a',weak:['beast','mind'],say:['Lunch is served, at high speed!','What a waste of a good meal!']},
+ light:{c:'#fff0a8',weak:['shadow','guard'],say:['Sunglasses on!','Dazzling work!']},
+ shadow:{c:'#b48cff',weak:['light','fire'],say:['Who turned off the lights?','Something is behind you!']},
+ mind:{c:'#ff9ddf',weak:['storm','food'],say:['That one is all in your head!','Think fast!']},
+ guard:{c:'#d8e0e6',weak:['tech','earth'],say:['Built to last!','Solid as a wall!']},
+ arcane:{c:'#d0a8ff',weak:['light','shadow','mind'],say:['Nobody knows what that is, but it is coming!','Wild magic!']}
+};
+const WEAKNAME={water:'water',ice:'ice',earth:'earth and rock',fire:'fire',light:'light',storm:'storms',nature:'plants',tech:'machines',beast:'animals',predator:'hunting animals',food:'food',mind:'mind tricks',shadow:'darkness',guard:'mirrors and walls'};
+const LEX={};
+`fire,flame,burn,burning,hot,explosion,exploding,aag,آگ|🔥|fire
+lava,volcano|🌋|fire
+bomb|💣|fire
+rocket,missile|🚀|fire
+meteor,comet|☄️|fire
+ice,frozen,freeze,freezing,cold,barf,برف|🧊|ice
+snow,snowball,blizzard,winter|❄️|ice
+snowman|⛄|ice
+penguin|🐧|ice
+water,pani,پانی,bucket|💧|water
+rain,shower,barish,بارش|🌧️|water
+wave,sea,ocean,flood,river,tsunami|🌊|water
+fish,machli|🐟|water
+octopus,kraken|🐙|water
+umbrella|☂️|guard
+thunder,lightning,electric,bijli,بجلی|⚡|storm
+storm,tornado,hurricane,cyclone,toofan|🌪️|storm
+wind,air,fan,hawa|💨|storm
+drum,loud,noise,shouting,horn|📣|storm
+earth,rock,stone,boulder,pathar|🪨|earth
+mountain,hill,avalanche|⛰️|earth
+sand,desert,dust,mud|🏜️|earth
+brick|🧱|earth
+tree,forest,wood|🌳|nature
+flower,rose|🌹|nature
+plant,leaf,grass,vine,jungle|🌿|nature
+cactus,thorn|🌵|nature
+mushroom|🍄|nature
+chicken,hen,murghi,rooster|🐔|beast
+bee,wasp,hornet|🐝|beast
+mosquito,machar|🦟|beast
+cat,kitten,billi,بلی|🐱|beast!
+dog,puppy,kutta|🐶|beast!
+fox|🦊|beast!
+lion,sher,شیر|🦁|beast!
+tiger|🐯|beast!
+wolf,wolves|🐺|beast!
+eagle,hawk,falcon|🦅|beast!
+snake,cobra,saanp|🐍|beast!
+crocodile,alligator|🐊|beast!
+shark|🦈|beast!
+dragon|🐉|beast!
+dinosaur|🦖|beast!
+spider|🕷️|beast!
+bird,pigeon,crow|🐦|beast
+duck|🦆|beast
+goose,geese|🪿|beast
+cow,bull,buffalo|🐄|beast
+goat,bakra|🐐|beast
+camel|🐪|beast
+elephant,hathi|🐘|beast
+monkey,gorilla|🐒|beast
+mouse,mice,rat|🐭|beast
+frog|🐸|beast
+rabbit|🐰|beast
+butterfly,butterflies|🦋|beast
+robot,machine|🤖|tech
+internet,wifi,router|📶|tech
+printer|🖨️|tech
+computer,laptop,code,software|💻|tech
+bug|🐛|tech
+phone,mobile|📱|tech
+magnet,metal,iron,steel|🧲|tech
+sword,knife,blade|🗡️|tech
+arrow|🏹|tech
+car,rickshaw|🛺|tech
+train|🚂|tech
+hammer|🔨|tech
+slipper,chappal,چپل,shoe,sandal|🩴|tech
+homework,book,exam|📚|mind
+email,deadline,meeting|📧|mind
+mango,aam,آم|🥭|food
+chai,tea,چائے,coffee|☕|food
+biryani,rice|🍛|food
+pizza|🍕|food
+samosa,pakora|🥟|food
+burger|🍔|food
+banana|🍌|food
+egg|🥚|food
+grain,corn,seed,bread,roti|🌽|food
+cheese|🧀|food
+chilli,chili,pepper,mirch,spicy|🌶️|food
+cake,cookie,sweet,mithai|🍰|food
+tomato|🍅|food
+light,sun,suraj,golden,gold,laser,bright|☀️|light
+star|🌟|light
+rainbow|🌈|light
+torch,lamp,lantern|🔦|light
+angel|👼|light
+shadow,dark,darkness,night,black,andhera|🌑|shadow
+ghost,bhoot,jinn,spirit|👻|shadow
+bat|🦇|shadow
+skeleton,skull,zombie|💀|shadow
+ninja,invisible|🥷|shadow
+witch,vampire|🧛|shadow
+sleep,sleeping,sleepy,dream,neend,lullaby|😴|mind
+laugh,laughing,joke,tickle|😂|mind
+music,song,dance|🎵|mind
+brain,memory,confusion,confused,dizzy|🌀|mind
+potion,poison|🧪|mind
+boring,boredom|🥱|mind
+wall,shield,armour,armor,castle|🛡️|guard
+mirror|🪞|guard
+door,gate|🚪|guard`.split('\n').forEach(l=>{const[w,e,t]=l.split('|');w.split(',').forEach(k=>LEX[k]={k,e,el:t.replace('!',''),hunt:t.endsWith('!')})});
+const KEYS=Object.keys(LEX).filter(k=>k.length>3).sort((a,b)=>b.length-a.length);
+function word(t){
+  for(const f of[t,t.replace(/s$/,''),t.replace(/es$/,''),t.replace(/ies$/,'y')])if(Object.hasOwn(LEX,f))return LEX[f];
+  const k=KEYS.find(k=>t.startsWith(k)||t.endsWith(k)||t.endsWith(k+'s'));return k?LEX[k]:null;
+}
+const tokens=s=>s.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu)||[];
+const known=s=>tokens(s).map(word).filter(Boolean);
+const nice=s=>{s=s.trim().replace(/\s+/g,' ');return s.charAt(0).toUpperCase()+s.slice(1)};
+const CHEAT=/\b(kill|die|death|instant|instantly|infinite|infinity|unlimited|nuke|nuclear|god|invincible|win|wins)\b/i;
+/* Used when the AI does not say what kind of spell it is. */
+function kindOf(t){return/\b(shield|wall|walls|armou?r|castle|umbrella|bubble|protect|protects|protecting|around me|hide|hiding)\b/i.test(t)?'circle':/\b(curse|cursed|endless|forever|always|every (day|night|morning)|all (day|night|week|month|year)|for a (week|month|year))\b/i.test(t)?'zigzag':'triangle'}
+/* text + shape + neatness (0 to 1, or null when nothing was drawn) -> spell card */
+function interpret(text,shape,neat,used=new Set()){
+  const head=text.split(/\bfrom\b/i)[0],after=head.split(/\bof\b/i).slice(1).join(' ');
+  const all=known(text),main=known(after).pop()||known(head).pop()||all[0]||{k:'',e:'✨',el:'arcane'};
+  const low=text.toLowerCase(),repeat=!!main.k&&used.has(main.k);
+  const pattern=/\b(giant|huge|big|massive|enormous|mega)\b/.test(low)?'giant':/\b(rain|shower|avalanche|meteor|falling)/.test(low)?'rain':'swarm';
+  /* power is how many hearts the spell takes */
+  const power=repeat?1:neat!==null&&neat>=.85?3:2;
+  return{name:nice(text),emoji:main.e,el:main.el,key:main.k,color:EL[main.el].c,weak:EL[main.el].weak,shape,neat,power,pattern,repeat,backfire:shape!=='circle'&&CHEAT.test(text),line:pick(EL[main.el].say)};
+}
+/* How much of the spell a counter stops: 1 all, .5 half, .25 a little, 0 none */
+function judge(text,card,used=new Set()){
+  const w=known(text);if(!tokens(text).length)return{stop:0,why:'No counter'};
+  const beats=x=>card.weak.includes(x.el)||(x.hunt&&card.weak.includes('predator'));
+  if(card.hints&&card.hints.some(h=>tokens(h).some(t=>t.length>2&&tokens(text).some(q=>q.replace(/s$/,'')===t.replace(/s$/,''))))&&!w.some(x=>used.has(x.k)))return{stop:1,why:'Perfect counter',emoji:w[0]?w[0].e:'✨',key:w[0]&&w[0].k};
+  const hit=w.find(x=>beats(x)&&!used.has(x.k)),old=w.find(beats),wall=w.find(x=>x.el==='guard');
+  if(hit)return{stop:1,why:'Perfect counter',emoji:hit.e,key:hit.k};
+  if(old)return{stop:.25,why:`"${old.k}" was already used`,emoji:old.e};
+  if(wall)return{stop:.5,why:'Half blocked',emoji:wall.e,key:wall.k};
+  return{stop:.25,why:'Wrong counter',emoji:w[0]?w[0].e:'✨',key:w[0]&&w[0].k};
+}
+const SPELLS=['A storm of angry chickens','Rain of burning mangoes','Giant flying slipper','Curse of the slow internet','Army of tiny robots','Attack of the angry geese','Swarm of electric bees','Exploding cup of chai','Invisible ninja cats','Tornado of old homework','Avalanche of boulders','Giant sleepy octopus','Rain of frozen fish','Swarm of dancing cactus','Curse of the endless hiccups','Giant laughing ghost','Army of spicy samosas','Shower of falling stars'];
+const WALLS=['Shield of golden light','Wall of ice','Castle of old books','Giant umbrella','Wall of sleepy elephants'];
+
+/* ================= Professor Fizzle's style ================= */
+const STYLES={funny:'He throws silly everyday things, like angry crows. Say what would stop them.',magic:'He throws fire, ice, storms and creatures. Say what would stop them.',riddle:'He attacks with riddles. The right answer blocks his attack.',logic:'He attacks with short puzzles and sums. The right answer blocks his attack.',mix:'You never know what comes next: jokes, magic, riddles or puzzles.'};
+const MAGICS=['A dragon breathing fire','Storm of sharp ice','Lightning from a black cloud','Avalanche of boulders','A pack of giant wolves','Giant wave of water','Tornado of burning leaves'];
+/* Used when the AI does not answer. Question, then every accepted answer. */
+const QUIZZES={
+ riddle:[['What has hands but cannot clap?','clock','watch'],['What gets wetter the more it dries?','towel'],['What has teeth but cannot bite?','comb'],['What goes up but never comes down?','age'],['What has a neck but no head?','bottle'],['What is full of holes but still holds water?','sponge'],['What has one eye but cannot see?','needle'],['What has many keys but opens no door?','piano','keyboard']]};
+/* Logic questions are made by code, not AI, so the answer is always right. Each returns [question, answers...]. */
+const int=(a,b)=>a+Math.floor(Math.random()*(b-a+1)),mix=a=>a.map(v=>[Math.random(),v]).sort((x,y)=>x[0]-y[0]).map(x=>x[1]);
+const DAYS=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'],WHO=['Ali','Sara','Omar','Hina','Bilal','Zara'];
+const LOGIC=[
+ ()=>{const a=int(1,9),d=int(2,9);return[`What number comes next: ${[0,1,2,3].map(k=>a+k*d).join(', ')}?`,a+4*d]},
+ ()=>{const a=int(1,5),m=int(2,3);return[`What number comes next: ${[0,1,2,3].map(k=>a*m**k).join(', ')}?`,a*m**4]},
+ ()=>{const p=int(3,18)*50;return[`A shirt costs ${p} rupees. You pay 1000. How much change do you get?`,1000-p]},
+ ()=>{const c=int(2,5),b=int(2,6);return[`How many legs do ${c} cats and ${b} birds have together?`,c*4+b*2]},
+ ()=>{const d=int(0,6),n=int(2,6);return[`Today is ${DAYS[d]}. What day is it in ${n} days?`,DAYS[(d+n)%7]]},
+ ()=>{const[a,b,c]=mix(WHO),tall=Math.random()<.5;return[`${a} is taller than ${b}. ${c} is shorter than ${b}. Who is the ${tall?'tallest':'shortest'}?`,tall?a:c]},
+ ()=>{const n=int(3,6),e=int(3,9);return[`${n*e} mangoes are shared equally by ${n} people. How many does each person get?`,e]},
+ ()=>{const[a,b]=mix(WHO),x=int(6,15),g=int(2,8),y=int(2,9);return[`${a} is ${x}. ${b} is ${g} years older. How old will ${b} be in ${y} years?`,x+g+y]},
+ ()=>{const n=int(12,30),k=int(3,9);return[`${n} people are on a bus. ${k} get off and ${k-1} get on. How many are on the bus now?`,n-1]},
+ ()=>{const[w,o]=pick([[['mango','apple','banana'],'chair'],[['lion','tiger','wolf'],'spoon'],[['red','blue','green'],'fish'],[['shirt','shoes','socks'],'river'],[['bus','car','train'],'onion']]);return[`Which one does not belong: ${mix([...w,o]).join(', ')}?`,o]}
+];
+function logicQuiz(asked){let q;for(let k=0;k<20;k++){q=pick(LOGIC)().map(String);if(!asked.includes(q[0]))break}return q}
+const styleBox=$('style');try{const s=localStorage.getItem('fizzleStyle');if(Object.hasOwn(STYLES,s))styleBox.value=s}catch{}
+styleBox.onchange=()=>{$('styleMsg').textContent=STYLES[styleBox.value];try{localStorage.setItem('fizzleStyle',styleBox.value)}catch{}};styleBox.onchange();
+function quizCard(q,answers,s,byAI){
+  return{...interpret('question',s.shape,s.neat),name:q,emoji:'❓',el:'mind',color:EL.mind.c,pattern:'giant',power:2,backfire:false,line:'Answer to block it!',quiz:answers,byAI};
+}
+/* Right answers are checked here first. The AI only judges answers that are worded differently. */
+async function judgeAnswer(text,card){
+  const A=card.quiz,flat=t=>tokens(t).filter(w=>!['a','an','the','is','it','its','my','your'].includes(w)).join(' '),t=flat(text),tell=`The answer is ${A[0]}`;
+  if(!t)return{stop:0,why:tell,emoji:'❔'};
+  let v=A.some(a=>flat(a)===t)?'blocked':null,byAI=false;const num=x=>(x.match(/\d+/g)||[]).join(' ');if(!v&&card.made&&num(t))v=num(t)===num(A[0])?'blocked':'none';
+  if(!v){const d=await think(ai('answer',{question:card.name,answer:A[0],text}));byAI=!!d&&Object.hasOwn(STOP,d.verdict);v=byAI?d.verdict:A.some(a=>(' '+t+' ').includes(' '+flat(a)+' '))?'blocked':'none'}
+  return{stop:STOP[v],why:v==='blocked'?'That is the right answer':tell,emoji:v==='blocked'?'✅':'❔',byAI};
+}
+
+/* ================= Shape reader ================= */
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const cross=(o,a,b)=>(a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x);
+function resample(p,n){
+  let len=0;for(let i=1;i<p.length;i++)len+=dist(p[i-1],p[i]);
+  const step=len/(n-1),out=[p[0]];let acc=0,prev=p[0];
+  for(let i=1;i<p.length;){
+    const d=dist(prev,p[i]);
+    if(d>0&&acc+d>=step){const t=(step-acc)/d;prev={x:prev.x+t*(p[i].x-prev.x),y:prev.y+t*(p[i].y-prev.y)};out.push(prev);acc=0;if(out.length===n)break}
+    else{acc+=d;prev=p[i];i++}
+  }
+  while(out.length<n)out.push(p[p.length-1]);
+  return out;
+}
+function hull(p){
+  const s=[...p].sort((a,b)=>a.x-b.x||a.y-b.y);
+  const half=q=>{const h=[];for(const c of q){while(h.length>1&&cross(h[h.length-2],h[h.length-1],c)<=0)h.pop();h.push(c)}h.pop();return h};
+  return half(s).concat(half(s.reverse()));
+}
+function simplify(p,eps){
+  if(p.length<3)return p;
+  const a=p[0],b=p[p.length-1],l=dist(a,b);let m=0,k=0;
+  for(let i=1;i<p.length-1;i++){const d=l?Math.abs(cross(a,b,p[i]))/l:dist(a,p[i]);if(d>m){m=d;k=i}}
+  return m>eps?simplify(p.slice(0,k+1),eps).slice(0,-1).concat(simplify(p.slice(k),eps)):[a,b];
+}
+/* Returns {shape, why}. Shape is circle, triangle, zigzag or null. */
+function classify(raw){
+  if(raw.length<8)return{shape:null,why:'Too short. Draw it bigger.'};
+  const xs=raw.map(p=>p.x),ys=raw.map(p=>p.y);
+  const size=Math.hypot(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys));
+  if(size<90)return{shape:null,why:'Too small. Draw it bigger.'};
+  let p=resample(raw,64);
+  p=p.map((q,i)=>{const a=p[Math.max(0,i-1)],b=p[Math.min(63,i+1)];return{x:(a.x+2*q.x+b.x)/4,y:(a.y+2*q.y+b.y)/4}});
+  const gap=dist(p[0],p[63])/size;
+  const c=simplify(p,size*.08);let flips=0,last=0;
+  for(let i=1;i<c.length-1;i++){
+    const u={x:c[i].x-c[i-1].x,y:c[i].y-c[i-1].y},v={x:c[i+1].x-c[i].x,y:c[i+1].y-c[i].y};
+    const t=Math.atan2(u.x*v.y-u.y*v.x,u.x*v.x+u.y*v.y);
+    if(Math.abs(t)<.7)continue;
+    if(last&&Math.sign(t)!==last)flips++;
+    last=Math.sign(t);
+  }
+  if(gap>.3&&flips>=1){
+    const len=q=>q.reduce((s,a,i)=>i?s+dist(q[i-1],a):0,0);
+    return{shape:'zigzag',why:'',neat:clamp((len(c)/len(p)-.8)/.19)};
+  }
+  if(gap>.42)return{shape:null,why:'Not closed. Finish where you started.'};
+  /* A triangle fills its own hull. The best triangle inside any ellipse covers only 41%. */
+  const h=hull(p);let area=0,best=0;
+  for(let i=1;i<h.length-1;i++)area+=cross(h[0],h[i],h[i+1]);
+  for(let i=0;i<h.length;i++)for(let j=i+1;j<h.length;j++)for(let k=j+1;k<h.length;k++)best=Math.max(best,cross(h[i],h[j],h[k]));
+  if(area<size*size*.08)return{shape:null,why:'Too flat to read. Open it up.'};
+  const fill=best/area,close=1-gap;
+  if(fill>.64)return{shape:'triangle',why:'',neat:clamp((fill-.6)/.36)*close};
+  const mx=(Math.min(...xs)+Math.max(...xs))/2,my=(Math.min(...ys)+Math.max(...ys))/2,m={x:mx,y:my};
+  const r=p.map(q=>dist(q,m)),avg=r.reduce((s,v)=>s+v,0)/64,dev=Math.sqrt(r.reduce((s,v)=>s+(v-avg)**2,0)/64)/avg;
+  return{shape:'circle',why:'',neat:clamp(1-(dev-.02)*4)*close};
+}
+
+
+/* ================= Sound ================= */
+let ac=null,muted=false;
+function tone(f0,f1,d,type='sine',v=.15,at=0){
+  if(muted)return;try{ac=ac||new AudioContext();ac.resume();const t=ac.currentTime+at,o=ac.createOscillator(),g=ac.createGain();
+  o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}catch{}
+}
+const sfx={rune:()=>{tone(440,880,.25);tone(660,1320,.3,'sine',.1,.08)},bad:()=>tone(200,120,.25,'square',.05),cast:()=>tone(180,900,.45,'sawtooth',.06),hit:()=>{tone(160,40,.4,'triangle',.35);tone(90,30,.5,'square',.08)},block:()=>{tone(900,1500,.25,'triangle',.16);tone(1200,700,.35,'sine',.1,.05)},ward:()=>{tone(330,660,.5);tone(495,990,.5,'sine',.1,.1)},gavel:()=>{tone(220,90,.12,'square',.16);tone(200,80,.14,'square',.16,.17)},win:()=>[523,659,784,1047].forEach((f,i)=>tone(f,f,.35,'triangle',.16,i*.14))};
+function announce(s){if(muted||!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(s);u.lang='en-US';u.rate=1.05;u.pitch=.8;speechSynthesis.speak(u)}
+$('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'Sound off':'Sound on';if(muted&&window.speechSynthesis)speechSynthesis.cancel()};
+
+/* ================= Stage ================= */
+const cv=$('c'),g=cv.getContext('2d');let W=0,H=0,sky=null,clouds=null,stars=[],motes=[];
+const ground=()=>H-Math.max(130,H*.22);
+const spot=i=>({x:W*(i?.84:.16),y:ground()});
+const size=()=>clamp(Math.min(W/1300,H/760),.5,1.25);
+const rgba=(h,a)=>{h=h.replace('#','');if(h.length===3)h=[...h].map(x=>x+x).join('');const n=parseInt(h.slice(0,6),16);return`rgba(${n>>16},${n>>8&255},${n&255},${a})`};
+/* A soft round light. Each colour is painted once and reused, which is much faster than a blur. */
+const glows={};
+function light(c,x,y,r,a=1,to=g){
+  if(!glows[c]){const s=glows[c]=document.createElement('canvas');s.width=s.height=128;const p=s.getContext('2d'),q=p.createRadialGradient(64,64,0,64,64,64);q.addColorStop(0,rgba(c,.9));q.addColorStop(.3,rgba(c,.36));q.addColorStop(1,rgba(c,0));p.fillStyle=q;p.fillRect(0,0,128,128)}
+  to.save();to.globalCompositeOperation='lighter';to.globalAlpha=clamp(a);to.drawImage(glows[c],x-r,y-r,r*2,r*2);to.restore();
+}
+function star(c,x,y,r){c.beginPath();for(let n=0;n<8;n++){const a=n*Math.PI/4,d=n%2?r*.4:r;c.lineTo(x+Math.cos(a)*d,y+Math.sin(a)*d)}c.closePath();c.fill()}
+function pine(s,x,y,u){for(let n=0;n<3;n++){const w=(20-n*4.5)*u,b=y-n*15*u;s.beginPath();s.moveTo(x-w,b);s.lineTo(x,b-30*u);s.lineTo(x+w,b);s.fill()}s.fillRect(x-2*u,y-2,4*u,8*u)}
+function castle(s,x,y,u){
+  s.save();s.translate(x,y);s.scale(u,u);s.fillStyle='#285565';
+  const tower=(tx,w,h,roof)=>{s.fillRect(tx-w/2,-h,w,h+34);s.beginPath();s.moveTo(tx-w/2-4,-h);s.lineTo(tx,-h-roof);s.lineTo(tx+w/2+4,-h);s.fill()};
+  s.fillRect(-54,-44,108,78);for(let n=-54;n<50;n+=13)s.fillRect(n,-51,8,8);
+  tower(-60,22,80,30);tower(60,22,70,26);tower(-22,15,64,20);tower(4,30,108,40);
+  s.fillRect(3.2,-166,1.6,20);s.fillStyle='#ffb04a';s.beginPath();s.moveTo(5,-166);s.lineTo(19,-161);s.lineTo(5,-156);s.fill();
+  s.fillStyle='#ffd27a';s.shadowColor='#ffb04a';s.shadowBlur=9;
+  for(const[a,b]of[[4,-92],[4,-66],[-60,-62],[60,-54],[-22,-48],[28,-24],[-32,-22]])s.fillRect(a-2.5,b,5,8);
+  s.restore();
+}
+function resize(){
+  const d=Math.min(devicePixelRatio||1,1.5);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);
+  /* Everything that never moves is painted once, here. */
+  sky=document.createElement('canvas');sky.width=W*d;sky.height=H*d;const s=sky.getContext('2d');s.scale(d,d);
+  const G=ground(),k=size(),m=Math.min(W,H),mx=W*.74,my=H*.2,mr=m*.085;
+  let q=s.createLinearGradient(0,0,0,G);q.addColorStop(0,'#050a18');q.addColorStop(.42,'#0f2238');q.addColorStop(.8,'#1c4250');q.addColorStop(1,'#2c5856');s.fillStyle=q;s.fillRect(0,0,W,H);
+  for(let i=0;i<190;i++){s.fillStyle=`rgba(255,246,224,${rnd(.12,.8)})`;s.beginPath();s.arc(rnd(0,W),G*.8*Math.random()**1.6,rnd(.4,1.3),0,7);s.fill()}
+  /* moon */
+  q=s.createRadialGradient(mx,my,mr*.6,mx,my,mr*4.5);q.addColorStop(0,'rgba(246,233,196,.3)');q.addColorStop(.3,'rgba(246,233,196,.09)');q.addColorStop(1,'rgba(246,233,196,0)');s.fillStyle=q;s.fillRect(0,0,W,G);
+  q=s.createRadialGradient(mx-mr*.35,my-mr*.35,mr*.1,mx,my,mr);q.addColorStop(0,'#fffbe9');q.addColorStop(.7,'#f3e5bb');q.addColorStop(1,'#d8c48f');s.fillStyle=q;s.beginPath();s.arc(mx,my,mr,0,7);s.fill();
+  s.fillStyle='rgba(150,128,84,.22)';for(const[a,b,r]of[[-.3,-.2,.2],[.3,.28,.26],[-.2,.42,.13],[.42,-.34,.12],[.05,-.52,.08]]){s.beginPath();s.arc(mx+a*mr,my+b*mr,r*mr,0,7);s.fill()}
+  /* far mountain with a castle on its peak, then mist */
+  const ridge=x=>H*(.53+.07*Math.abs(Math.sin(x/W*4.2-1.18))+.02*Math.sin(x/W*11+2)+.008*Math.sin(x/W*29));
+  castle(s,W*.28,ridge(W*.28)+4,k*1.05);
+  q=s.createLinearGradient(0,H*.5,0,H*.75);q.addColorStop(0,'#1d4150');q.addColorStop(1,'#15303a');s.fillStyle=q;s.beginPath();s.moveTo(0,H);for(let x=0;x<=W+6;x+=6)s.lineTo(x,ridge(x));s.lineTo(W,H);s.fill();
+  q=s.createLinearGradient(0,H*.5,0,H*.69);q.addColorStop(0,'rgba(120,185,185,0)');q.addColorStop(1,'rgba(120,185,185,.14)');s.fillStyle=q;s.fillRect(0,H*.5,W,H*.19);
+  /* near hills with pine trees */
+  const hill=(x,y,a,f)=>H*(y+a*Math.sin(x/W*f+f)+a*.4*Math.sin(x/W*f*3.7));
+  [['#183238',.62,.05,3.1],['#11262b',.69,.045,5.3]].forEach(([c,y,a,f],n)=>{
+    s.fillStyle=c;s.beginPath();s.moveTo(0,H);for(let x=0;x<=W+8;x+=8)s.lineTo(x,hill(x,y,a,f));s.lineTo(W,H);s.fill();
+    s.fillStyle=n?'#0c1d21':'#132a2f';for(let x=rnd(10,50);x<W;x+=rnd(26,90)*(n?1.4:1)){const u=x/W;if(n&&u>.2&&u<.8)continue;pine(s,x,hill(x,y,a,f)+3,rnd(.7,1.25)*k*(n?1.5:.8))}
+  });
+  /* ground and the duelling ring */
+  q=s.createLinearGradient(0,G,0,H);q.addColorStop(0,'#10242a');q.addColorStop(.25,'#0b181c');q.addColorStop(1,'#050b0d');s.fillStyle=q;s.fillRect(0,G-1,W,H-G+1);
+  s.fillStyle='rgba(150,200,195,.16)';s.fillRect(0,G-1,W,1.5);
+  const cy=G+52*k,rx=Math.min(W*.47,760*k),ry=46*k;
+  s.save();s.translate(W/2,cy);s.scale(1,ry/rx);
+  q=s.createRadialGradient(0,0,rx*.1,0,0,rx);q.addColorStop(0,'rgba(70,125,125,.3)');q.addColorStop(1,'rgba(70,125,125,.05)');s.fillStyle=q;s.beginPath();s.arc(0,0,rx,0,7);s.fill();
+  s.lineWidth=2.5;s.strokeStyle='rgba(242,235,220,.2)';s.stroke();s.setLineDash([14,18]);s.strokeStyle='rgba(255,210,122,.24)';s.beginPath();s.arc(0,0,rx*.86,0,7);s.stroke();s.restore();
+  /* darker corners */
+  q=s.createRadialGradient(W/2,H*.48,m*.45,W/2,H*.48,Math.max(W,H)*.78);q.addColorStop(0,'rgba(2,5,9,0)');q.addColorStop(1,'rgba(2,5,9,.62)');s.fillStyle=q;s.fillRect(0,0,W,H);
+  /* things that move are only prepared here */
+  clouds=document.createElement('canvas');clouds.width=520;clouds.height=150;const cs=clouds.getContext('2d');cs.filter='blur(14px)';
+  for(let n=0;n<9;n++){cs.fillStyle=`rgba(185,212,230,${rnd(.06,.13)})`;cs.beginPath();cs.ellipse(rnd(100,420),rnd(55,95),rnd(50,105),rnd(14,28),0,0,7);cs.fill()}
+  stars=Array.from({length:24},()=>({x:rnd(0,W),y:rnd(8,G*.55),r:rnd(.9,2.1),p:rnd(0,6.28),v:rnd(.7,2.2)})).filter(a=>Math.hypot(a.x-mx,a.y-my)>mr*1.6);
+  motes=Array.from({length:14},()=>({x:rnd(0,W),y:rnd(G-150*k,G+40*k),p:rnd(0,6.28),v:rnd(.5,1.3)}));
+}
+addEventListener('resize',resize);resize();
+
+let P=[],turn=-1,shots=[],bits=[],pops=[],rings=[],shake=0,flash={c:'#fff',a:0};
+const act=[{lean:0,hurt:0,guard:null},{lean:0,hurt:0,guard:null}];
+/* Clouds, twinkling stars, torches and fireflies. */
+function backdrop(t){
+  const k=size();
+  if(clouds)for(let n=0;n<3;n++){const z=1+n*.3,span=W+600*z,x=(n*span/3+(calm?0:t)*(.005+n*.003))%span-560*z;g.globalAlpha=.9;g.drawImage(clouds,x,H*(.06+n*.1),520*z,150*z)}
+  for(const s of stars){g.globalAlpha=calm?.8:.25+.75*(.5+.5*Math.sin(t/1000*s.v+s.p));g.fillStyle='#fff7e0';g.beginPath();g.arc(s.x,s.y,s.r,0,7);g.fill();if(s.r>1.5){g.fillRect(s.x-s.r*3.2,s.y-.4,s.r*6.4,.8);g.fillRect(s.x-.4,s.y-s.r*3.2,.8,s.r*6.4)}}
+  g.globalAlpha=1;
+  torch(W*.33,t);torch(W*.67,t);
+  for(const m of motes){const x=m.x+(calm?0:Math.sin(t/3100*m.v+m.p)*34),y=m.y+(calm?0:Math.sin(t/2300*m.v+m.p*2)*16);light('#c9f7b0',x,y,9*k,calm?.5:.25+.6*(.5+.5*Math.sin(t/700*m.v+m.p)))}
+}
+function torch(x,t){
+  const G=ground(),k=size(),f=calm?1:1+.12*Math.sin(t/90+x)+.07*Math.sin(t/37+x*2),y=G-70*k;
+  g.save();g.translate(x,G+6*k);g.scale(1,.24);light('#ff9a4a',0,0,150*k,.5*f);g.restore();
+  g.fillStyle='#1a1410';g.fillRect(x-3*k,y,6*k,70*k);g.fillRect(x-12*k,G-3*k,24*k,5*k);
+  g.beginPath();g.moveTo(x-16*k,y-12*k);g.lineTo(x+16*k,y-12*k);g.lineTo(x+9*k,y+4*k);g.lineTo(x-9*k,y+4*k);g.fill();
+  light('#ff8a3c',x,y-30*k,78*k*f,.75);
+  for(const[c,w,h]of[['#ff6a2c',13,40],['#ffb04a',9,30],['#fff0a8',5,17]]){
+    const hh=h*k*f,ww=w*k,sx=calm?0:Math.sin(t/120+w)*2*k,by=y-12*k;
+    g.fillStyle=c;g.beginPath();g.moveTo(x-ww,by);g.quadraticCurveTo(x-ww*1.1,by-hh*.55,x+sx,by-hh);g.quadraticCurveTo(x+ww*1.1,by-hh*.55,x+ww,by);g.fill();
+  }
+  if(!calm&&Math.random()<.07)bits.push({x:x+rnd(-6,6)*k,y:y-34*k,vx:rnd(-.3,.3),vy:rnd(-1.5,-.7),life:.7,c:'#ffb04a',s:rnd(1,2.2),g:-.01});
+}
+/* Professor Fizzle gets a grey beard, glasses and a frown. */
+const look=i=>{const fizz=vsAI&&i===1;return{fizz,beard:i?(fizz?'#cfd6d2':'#5a3d2b'):'#f1eadb',brow:i?(fizz?'#7d8986':'#3d2a1e'):'#b9b09e'}};
+/* One wizard at the origin, facing right. Also used for the small pictures beside the hearts. */
+function figure(c,i,t,a,st){
+  const col=i?'#6fdccb':'#ffb04a',top=i?'#30968f':'#b8692a',low=i?'#195b58':'#743a10',deep=i?'#113d3c':'#532a0f',skin='#e6b891',still=calm||st.portrait,
+    b=still?0:Math.sin(t/600+i*2)*2,l=a.lean*14,hy=-130+b;
+  let q;c.lineCap='round';c.lineJoin='round';
+  /* cloak and robe */
+  c.fillStyle=deep;c.beginPath();c.moveTo(-20,-112+b);c.quadraticCurveTo(-62,-50,-52,0);c.lineTo(48,0);c.quadraticCurveTo(44,-60,20,-112+b);c.fill();
+  q=c.createLinearGradient(0,-114,0,0);q.addColorStop(0,top);q.addColorStop(1,low);c.fillStyle=q;c.beginPath();c.moveTo(-16,-114+b);c.quadraticCurveTo(-30,-50,-30,0);c.lineTo(38,0);c.quadraticCurveTo(38,-60,18,-114+b);c.fill();
+  c.strokeStyle='rgba(0,0,0,.17)';c.lineWidth=2;c.beginPath();c.moveTo(-8,-46);c.quadraticCurveTo(-12,-22,-10,-8);c.moveTo(14,-46);c.quadraticCurveTo(19,-22,18,-8);c.stroke();
+  c.fillStyle=rgba(col,.8);c.fillRect(-30,-7,68,4);
+  c.fillStyle=col;c.fillRect(-28,-55,63,7);c.fillStyle='#fff3c9';c.fillRect(0,-57.5,10,12);c.fillStyle=low;c.fillRect(3,-54.5,4,6);
+  c.fillStyle=rgba(col,.5);star(c,-15,-28,4.5);star(c,22,-24,3.2);star(c,4,-84,3.2);
+  /* staff with a glowing stone */
+  const ox=62+l*1.5,oy=-168,or=11+a.lean*4;
+  c.strokeStyle='#6a4627';c.lineWidth=6.5;c.beginPath();c.moveTo(58+l,0);c.lineTo(ox,oy+10);c.stroke();
+  c.strokeStyle='#a17a4a';c.lineWidth=1.8;c.beginPath();c.moveTo(56.6+l,-6);c.lineTo(ox-1.6,oy+16);c.stroke();
+  if(!st.portrait)light(col,ox,oy,(36+a.lean*36)*(still?1:1+.08*Math.sin(t/300+i)),.95,c);
+  c.strokeStyle='#6a4627';c.lineWidth=4;c.beginPath();c.arc(ox,oy,or+2.5,.45,2.69);c.stroke();
+  q=c.createRadialGradient(ox-3,oy-4,1,ox,oy,or);q.addColorStop(0,'#fff');q.addColorStop(.5,col);q.addColorStop(1,i?'#2f9a8b':'#d9801c');c.fillStyle=q;c.beginPath();c.arc(ox,oy,or,0,7);c.fill();
+  /* arm */
+  c.strokeStyle=top;c.lineWidth=19;c.beginPath();c.moveTo(10,-96+b);c.lineTo(50+l,-83);c.stroke();
+  c.strokeStyle=col;c.lineWidth=4;c.beginPath();c.moveTo(48+l,-92.5);c.lineTo(45+l,-75);c.stroke();
+  c.fillStyle=skin;c.beginPath();c.arc(59+l,-82,8.5,0,7);c.fill();
+  /* head and beard */
+  c.fillStyle=skin;c.beginPath();c.arc(2,hy,20,0,7);c.fill();
+  c.fillStyle='#d9a47c';c.beginPath();c.arc(22,hy+1,4.6,0,7);c.fill();
+  c.fillStyle=st.beard;c.beginPath();c.moveTo(-15,hy+4);c.quadraticCurveTo(4,hy+18,22,hy+4);c.quadraticCurveTo(22,hy+38,8,hy+60);c.quadraticCurveTo(-14,hy+38,-15,hy+4);c.fill();
+  c.strokeStyle='rgba(255,255,255,.28)';c.lineWidth=1.6;c.beginPath();c.moveTo(0,hy+22);c.quadraticCurveTo(2,hy+36,7,hy+50);c.moveTo(11,hy+22);c.quadraticCurveTo(12,hy+34,9,hy+46);c.stroke();
+  c.strokeStyle='rgba(0,0,0,.14)';c.lineWidth=1;
+  c.beginPath();c.ellipse(7,hy+9,8,3.6,.25,0,7);c.fill();c.stroke();c.beginPath();c.ellipse(18,hy+9,7,3.4,-.25,0,7);c.fill();c.stroke();
+  /* eyes */
+  const blink=!still&&(t+i*1700)%3800<130;c.strokeStyle=c.fillStyle='#1a1410';c.lineWidth=2;
+  for(const ex of[5,15]){
+    if(st.out){c.beginPath();c.moveTo(ex-3,hy-7);c.lineTo(ex+3,hy-1);c.moveTo(ex+3,hy-7);c.lineTo(ex-3,hy-1);c.stroke()}
+    else if(blink){c.beginPath();c.moveTo(ex-3,hy-4);c.lineTo(ex+3,hy-4);c.stroke()}
+    else{c.beginPath();c.arc(ex,hy-4,2.7,0,7);c.fill();c.fillStyle='#fff';c.beginPath();c.arc(ex+.9,hy-5,.9,0,7);c.fill();c.fillStyle='#1a1410'}
+  }
+  c.lineWidth=2.4;c.strokeStyle=st.brow;c.beginPath();
+  if(st.fizz){c.moveTo(-1,hy-13.5);c.lineTo(8,hy-10);c.moveTo(21,hy-13.5);c.lineTo(12,hy-10)}
+  else{c.moveTo(1,hy-10.5);c.quadraticCurveTo(5,hy-13,9,hy-10.5);c.moveTo(11,hy-10.5);c.quadraticCurveTo(15,hy-13,19,hy-10.5)}
+  c.stroke();
+  if(st.fizz){c.strokeStyle='#efe7d2';c.lineWidth=1.6;c.beginPath();c.arc(4.5,hy-4,5.6,0,7);c.stroke();c.beginPath();c.arc(16,hy-4,5.6,0,7);c.stroke()}
+  /* hat */
+  const sway=still?0:Math.sin(t/800+i)*3;
+  q=c.createLinearGradient(0,hy-84,0,hy-12);q.addColorStop(0,top);q.addColorStop(1,low);c.fillStyle=q;c.beginPath();c.moveTo(-22,hy-12);c.quadraticCurveTo(-12,hy-60,-30+sway,hy-84);c.quadraticCurveTo(14,hy-76,24,hy-12);c.fill();
+  c.fillStyle=deep;c.beginPath();c.ellipse(1,hy-12,38,8,-.05,0,7);c.fill();
+  c.fillStyle=col;c.fillRect(-20,hy-24,43,6);
+  c.fillStyle='#fff3c9';star(c,-5,hy-44,5.5);
+}
+function portrait(i){
+  const c=$('pf'+i).getContext('2d'),col=i?'#6fdccb':'#ffb04a';c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,116,116);
+  const q=c.createRadialGradient(58,48,6,58,58,64);q.addColorStop(0,rgba(col,.5));q.addColorStop(1,'#0b1418');c.fillStyle=q;c.fillRect(0,0,116,116);
+  c.translate(58,62);c.scale(i?-2:2,2);c.translate(-4,146);figure(c,i,0,{lean:0,hurt:0},{...look(i),portrait:true});
+}
+/* A shield bubble. strong: it is blocking something right now. */
+function bubble(x,y,r,c,t,strong){
+  g.save();const q=g.createRadialGradient(x,y,r*.5,x,y,r);q.addColorStop(0,rgba(c,0));q.addColorStop(.85,rgba(c,strong?.2:.1));q.addColorStop(1,rgba(c,strong?.5:.28));
+  g.fillStyle=q;g.beginPath();g.arc(x,y,r,0,7);g.fill();g.strokeStyle=rgba(c,strong?.95:.6);g.lineWidth=strong?4:2.5;g.stroke();
+  g.setLineDash([r*.5,r*.9]);g.lineDashOffset=calm?0:-t/18;g.strokeStyle='rgba(255,255,255,.5)';g.lineWidth=2;g.beginPath();g.arc(x,y,r-6,0,7);g.stroke();g.setLineDash([]);
+  g.strokeStyle='rgba(255,255,255,.35)';g.lineWidth=5;g.lineCap='round';g.beginPath();g.arc(x,y,r*.82,-2.4,-1.7);g.stroke();g.restore();
+}
+function wizard(i,t){
+  const s=spot(i),k=size()*1.25,a=act[i],p=P[i],col=i?'#6fdccb':'#ffb04a',out=!!p&&!alive(p),won=!!p&&!out&&!alive(P[1-i]),hop=won&&!calm?-Math.abs(Math.sin(t/200))*18:0;
+  g.save();g.translate(s.x+(i?1:-1)*a.hurt*9*k+(a.hurt&&!calm?Math.sin(t/25)*5*a.hurt:0),s.y);g.scale(i?-k:k,k);
+  g.fillStyle='rgba(0,0,0,.42)';g.beginPath();g.ellipse(0,3,62+hop,9+hop*.15,0,0,7);g.fill();
+  /* a turning ring of light shows whose turn it is */
+  if(turn===i&&!out){g.save();g.translate(0,3);g.scale(1,.2);light(col,0,0,104,.55);g.rotate(calm?0:t/1500);g.strokeStyle=col;g.lineWidth=4;g.setLineDash([20,13]);g.beginPath();g.arc(0,0,76,0,7);g.stroke();g.setLineDash([]);g.restore()}
+  g.translate(0,hop);g.rotate(out?-.5:a.lean*.16);
+  figure(g,i,t,a,{...look(i),out});
+  if(out){g.fillStyle='#ffe45c';for(let n=0;n<3;n++){const r=(calm?0:t/260)+n*2.09;star(g,2+Math.cos(r)*26,-228+Math.sin(r)*7,5.5)}}
+  g.restore();
+  const cy=s.y-92*k,r=118*k;
+  if(a.guard){bubble(s.x,cy,r,a.guard.color,t,true);if(a.guard.emoji){light(a.guard.color,s.x+(i?-1:1)*r,cy,62*k,.5);emoji(a.guard.emoji,s.x+(i?-1:1)*r,cy,86*k,0)}}
+  else if(p&&p.ward>0)bubble(s.x,cy,r,col,t,false);
+  if(p&&p.curse&&!out)for(let n=0;n<3;n++){const r2=(calm?0:t/420)+n*2.09;light(p.curse.color,s.x+Math.cos(r2)*56*k,s.y-150*k+Math.sin(r2)*20*k,17*k,.95)}
+}
+/* Judge Hoot sits between the wizards. think: he is deciding. bang: his hammer has just come down. */
+const hoot={think:false,bang:0};
+function owl(t){
+  const k=size()*1.1,b=calm?0:Math.sin(t/700)*1.5,tilt=hoot.think&&!calm?Math.sin(t/260)*.13:0,blink=t%4200<130,bang=hoot.bang;let q;
+  g.save();g.translate(W/2,ground());g.scale(k,k);g.lineCap='round';
+  /* tree stump */
+  g.fillStyle='rgba(0,0,0,.42)';g.beginPath();g.ellipse(0,3,68,9,0,0,7);g.fill();
+  q=g.createLinearGradient(-56,0,56,0);q.addColorStop(0,'#35230f');q.addColorStop(.45,'#614428');q.addColorStop(1,'#2e1d0c');g.fillStyle=q;g.beginPath();g.moveTo(-50,-38);g.lineTo(-58,0);g.lineTo(58,0);g.lineTo(50,-38);g.fill();
+  g.strokeStyle='rgba(0,0,0,.28)';g.lineWidth=2;g.beginPath();for(const x of[-32,-10,16,36]){g.moveTo(x,-28);g.lineTo(x-2,-5)}g.stroke();
+  g.fillStyle='#a3835a';g.beginPath();g.ellipse(0,-38,50,9,0,0,7);g.fill();
+  g.strokeStyle='#7d6040';g.lineWidth=1.4;g.beginPath();g.ellipse(0,-38,35,6,0,0,7);g.stroke();g.beginPath();g.ellipse(0,-38,19,3.2,0,0,7);g.stroke();
+  g.fillStyle='#3a2716';g.beginPath();g.ellipse(41,-41,11,3.4,0,0,7);g.fill();
+  /* body */
+  g.fillStyle='#f0a03c';g.beginPath();g.ellipse(-10,-40,7,3.6,0,0,7);g.fill();g.beginPath();g.ellipse(10,-40,7,3.6,0,0,7);g.fill();
+  q=g.createRadialGradient(-8,-92+b,4,0,-76+b,40);q.addColorStop(0,'#987450');q.addColorStop(1,'#684a2e');g.fillStyle=q;g.beginPath();g.ellipse(0,-76+b,30,37,0,0,7);g.fill();
+  g.fillStyle='#e3cfad';g.beginPath();g.ellipse(0,-66+b,18,24,0,0,7);g.fill();
+  g.strokeStyle='#b9a07a';g.lineWidth=1.6;g.beginPath();for(const[x,y]of[[-7,-76],[7,-76],[0,-67],[-9,-59],[9,-59],[0,-51]]){g.moveTo(x-4,y+b-2);g.quadraticCurveTo(x,y+b+3,x+4,y+b-2)}g.stroke();
+  g.fillStyle='#553b24';g.beginPath();g.ellipse(-28,-74+b,9,24,.2,0,7);g.fill();
+  /* wing with the hammer */
+  g.save();g.translate(27,-88+b);g.rotate(bang>0?.55-bang*1.6:.3);g.fillStyle='#553b24';g.beginPath();g.ellipse(8,12,9,22,-.5,0,7);g.fill();
+  g.strokeStyle='#c99a66';g.lineWidth=5;g.beginPath();g.moveTo(16,28);g.lineTo(38,10);g.stroke();g.translate(38,10);g.rotate(-.7);g.fillStyle='#8a4a1d';g.fillRect(-9,-14,18,28);g.fillStyle='#d9a86a';g.fillRect(-9,-14,18,4);g.fillRect(-9,10,18,4);g.restore();
+  if(bang>0&&bang<.35){g.fillStyle='#fff3c9';star(g,58,-54,6+bang*30)}
+  /* head */
+  g.save();g.translate(0,-112+b);g.rotate(tilt);
+  q=g.createRadialGradient(-8,-10,4,0,0,36);q.addColorStop(0,'#987450');q.addColorStop(1,'#684a2e');g.fillStyle=q;g.beginPath();g.moveTo(-31,-31);g.lineTo(-15,-19);g.lineTo(15,-19);g.lineTo(31,-31);g.quadraticCurveTo(38,22,0,24);g.quadraticCurveTo(-38,22,-31,-31);g.fill();
+  for(const x of[-12,12]){
+    g.fillStyle='#b8946a';g.beginPath();g.arc(x,-2,14.5,0,7);g.fill();
+    if(blink){g.strokeStyle='#3a2716';g.lineWidth=2.5;g.beginPath();g.moveTo(x-8,-2);g.lineTo(x+8,-2);g.stroke();continue}
+    g.fillStyle='#ffcf5a';g.beginPath();g.arc(x,-2,11,0,7);g.fill();
+    const px=x+(hoot.think?2:0),py=-2-(hoot.think?4.5:0);g.fillStyle='#1a1410';g.beginPath();g.arc(px,py,5.6,0,7);g.fill();g.fillStyle='#fff';g.beginPath();g.arc(px+2,py-2,1.9,0,7);g.fill();
+  }
+  g.strokeStyle='#3a2716';g.lineWidth=3.4;g.beginPath();g.moveTo(-25,-17);g.lineTo(-4,-11);g.moveTo(25,-17);g.lineTo(4,-11);g.stroke();
+  g.fillStyle='#f0a03c';g.beginPath();g.moveTo(-5.5,5);g.lineTo(5.5,5);g.lineTo(0,15);g.fill();
+  /* top hat */
+  g.fillStyle='#16110d';g.fillRect(-13,-47,26,24);g.fillStyle='#b5462f';g.fillRect(-13,-31,26,5);g.fillStyle='#16110d';g.beginPath();g.ellipse(0,-23,23,4,0,0,7);g.fill();
+  g.restore();
+  if(hoot.think)for(let i=0;i<3;i++){g.globalAlpha=.3+.7*Math.max(0,Math.sin(t/220-i));g.fillStyle='#f2ebdc';g.beginPath();g.arc(-15+i*15,-180,4.6,0,7);g.fill()}
+  g.restore();hoot.bang=Math.max(0,bang-.05);
+}
+function emoji(e,x,y,s,r){g.save();g.translate(x,y);g.rotate(r);g.font=`${s}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillStyle='#fff';g.fillText(e,0,0);g.restore()}
+function burst(x,y,c,n=26){for(let i=0;i<n;i++){const a=rnd(0,6.28),v=rnd(1,8);bits.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-2,life:1,c,s:rnd(2,6)})}}
+const pop=(i,text,c)=>pops.push({x:spot(i).x,y:spot(i).y-250*size(),text,c,life:1});
+
+/* Sends the spell across. stop is how much was blocked. */
+function launch(from,to,card,stop){
+  return new Promise(done=>{
+    const a=spot(from),b=spot(to),k=size(),now=performance.now(),dir=to?1:-1;
+    const n=card.pattern==='giant'?1:card.pattern==='rain'?16:13,sx=a.x+dir*85*k,sy=a.y-205*k,ty=b.y-100*k;
+    act[from].lean=1;sfx.cast();rings.push({x:sx,y:sy,c:card.color,r:8*k,life:1,big:false});
+    for(let i=0;i<n;i++){
+      const giant=n===1,off=stop>=1||Math.random()<stop,edge=off?-dir*140*k:0;
+      shots.push({x0:card.pattern==='rain'?b.x+rnd(-170,110)*k:sx,y0:card.pattern==='rain'?-60:sy,x1:b.x+edge+(giant?0:rnd(-35,35)*k),y1:ty+(giant?0:rnd(-70,70)*k),arc:card.pattern==='rain'?0:rnd(40,190)*k,
+        t0:now+(200+i*65)*pace,d:(giant?900:650)*pace,e:card.emoji,s:(giant?190:rnd(38,62))*k,spin:rnd(-5,5)*(giant?.25:1),wob:rnd(0,6),c:card.color,off,dir,last:i===n-1});
+    }
+    setTimeout(()=>act[from].lean=0,900*pace);setTimeout(done,(200+n*65+(n===1?900:650)+150)*pace);
+  });
+}
+
+/* ================= Drawing with hand or mouse ================= */
+let stroke=[],drawing=false,cursor=null,fade=0,onShape=null,strokeCol='#ffb04a';
+function addPoint(p){if(!onShape)return;if(!drawing){drawing=true;stroke=[];fade=0}const l=stroke[stroke.length-1];if(!l||dist(l,p)>2)stroke.push(p)}
+function finishStroke(){if(!drawing)return;drawing=false;fade=1;if(onShape)onShape(classify(stroke))}
+let mouse=false;const at=e=>({x:e.clientX,y:e.clientY});
+cv.addEventListener('pointerdown',e=>{if(!onShape)return;mouse=true;cv.setPointerCapture(e.pointerId);addPoint(at(e))});
+cv.addEventListener('pointermove',e=>{if(mouse)addPoint(at(e))});
+for(const t of['pointerup','pointercancel'])cv.addEventListener(t,()=>{if(mouse){mouse=false;finishStroke()}});
+
+function frame(t){
+  g.clearRect(0,0,W,H);g.save();
+  if(shake>0&&!calm)g.translate(rnd(-1,1)*shake,rnd(-1,1)*shake);shake=Math.max(0,shake-.7);
+  g.globalAlpha=cam.classList.contains('on')?(cam.classList.contains('draw')?.45:.85):1;g.drawImage(sky,0,0,W,H);g.globalAlpha=1;
+  backdrop(t);
+  if(P.length&&!onShape&&!drawing)owl(t);wizard(0,t);wizard(1,t);for(const a of act)a.hurt=Math.max(0,a.hurt-.03);
+  shots=shots.filter(s=>{
+    const u=(t-s.t0)/s.d;if(u<0)return true;
+    if(u>=1){
+      if(!s.hit){s.hit=true;const big=s.s>100;burst(s.x1,s.y1,s.c,big?70:9);rings.push({x:s.x1,y:s.y1,c:s.off?'#f2ebdc':s.c,r:s.s*.3,life:1,big});s.off?s.last&&sfx.block():(s.last||Math.random()<.3)&&sfx.hit();if(!s.off){shake=big?16:6;if(big)flash={c:s.c,a:.3}}}
+      if(!s.off||u>1.6)return false;
+      const v=u-1;emoji(s.e,s.x1-s.dir*v*260,s.y1-v*420+v*v*700,s.s*(1-v),s.spin*u);return true;
+    }
+    /* each flying thing glows and leaves sparks behind it */
+    const x=s.x0+(s.x1-s.x0)*u,y=s.y0+(s.y1-s.y0)*u-Math.sin(u*Math.PI)*s.arc+Math.sin(u*14+s.wob)*6;
+    light(s.c,x,y,s.s*.95,.6);if(!calm&&Math.random()<.6)bits.push({x:x+rnd(-.2,.2)*s.s,y:y+rnd(-.2,.2)*s.s,vx:rnd(-.5,.5),vy:rnd(-.5,.5),life:.55,c:s.c,s:rnd(1.5,3.5),g:0});
+    emoji(s.e,x,y,s.s,Math.sin(u*s.spin)*.8);return true;
+  });
+  rings=rings.filter(r=>{r.life-=.045;if(r.life<=0)return false;g.globalAlpha=r.life;g.strokeStyle=r.c;g.lineWidth=(r.big?9:3)*r.life+1;g.beginPath();g.arc(r.x,r.y,r.r+(1-r.life)*(r.big?190:60)*size(),0,7);g.stroke();return true});g.globalAlpha=1;
+  if(bits.length>900)bits.splice(0,bits.length-900);
+  g.globalCompositeOperation='lighter';
+  bits=bits.filter(b=>{b.x+=b.vx;b.y+=b.vy;b.vy+=b.g===undefined?.18:b.g;b.life-=.022;if(b.life<=0)return false;g.globalAlpha=b.life;g.fillStyle=b.c;g.beginPath();g.arc(b.x,b.y,b.s,0,7);g.fill();return true});
+  g.globalCompositeOperation='source-over';g.globalAlpha=1;
+  pops=pops.filter(p=>{p.life-=.01;p.y-=.7;if(p.life<=0)return false;const z=1+Math.max(0,p.life-.88)*6;g.globalAlpha=Math.min(1,p.life*2);g.font=`700 ${38*size()*z}px "Palatino Linotype",Georgia,serif`;g.textAlign='center';g.lineJoin='round';g.lineWidth=7;g.strokeStyle='#060c0e';g.strokeText(p.text,p.x,p.y);g.fillStyle=p.c;g.fillText(p.text,p.x,p.y);return true});g.globalAlpha=1;
+  if(stroke.length>1&&(drawing||fade>0)){
+    g.globalAlpha=drawing?1:fade;g.lineCap=g.lineJoin='round';g.beginPath();stroke.forEach((p,i)=>i?g.lineTo(p.x,p.y):g.moveTo(p.x,p.y));
+    g.shadowColor=strokeCol;g.shadowBlur=26;g.strokeStyle=strokeCol;g.lineWidth=11;g.stroke();g.shadowBlur=0;g.strokeStyle='#fffaf0';g.lineWidth=3;g.stroke();g.globalAlpha=1;if(!drawing)fade=Math.max(0,fade-.015);
+    if(drawing){const p=stroke[stroke.length-1];bits.push({x:p.x,y:p.y,vx:rnd(-1,1),vy:rnd(-1,1),life:.6,c:strokeCol,s:rnd(1,4)})}
+  }
+  if(cursor&&onShape){g.beginPath();g.arc(cursor.x,cursor.y,cursor.pinched?9:17,0,7);g.lineWidth=3;g.strokeStyle=cursor.pinched?strokeCol:'#f2ebdc';g.stroke()}
+  /* a big hit lights up the whole screen for a moment */
+  if(flash.a>0){if(!calm){g.globalAlpha=flash.a;g.fillStyle=flash.c;g.fillRect(-40,-40,W+80,H+80);g.globalAlpha=1}flash.a-=.035}
+  g.restore();requestAnimationFrame(frame);
+}
+
+/* ================= Hand tracking (same method as the test page) ================= */
+const cam=$('cam'),CDN='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODEL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+let hands=null,pinched=false,lastSeen=0,smooth=null,lastT=-1;
+const camError=n=>({NotAllowedError:'Blocked. Allow the camera from the icon beside the address, then try again.',NotFoundError:'No camera found.',NotReadableError:'Another app is using the camera. Close it, then try again.'}[n]||'The camera could not be opened.');
+$('camBtn').onclick=async()=>{
+  const b=$('camBtn'),m=$('camMsg');b.disabled=true;
+  try{
+    m.textContent='Waiting for camera permission';
+    if(!navigator.mediaDevices)throw Object.assign(new Error,{name:'x'});
+    if(!cam.srcObject)cam.srcObject=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:960},height:{ideal:720}}});
+    await cam.play();
+  }catch(e){m.textContent=camError(e.name);b.disabled=false;return}
+  try{
+    m.textContent='Loading hand tracking';
+    if(!hands){
+    const v=await import(CDN+'/vision_bundle.mjs'),f=await v.FilesetResolver.forVisionTasks(CDN+'/wasm');
+    const make=d=>v.HandLandmarker.createFromOptions(f,{baseOptions:{modelAssetPath:MODEL,delegate:d},runningMode:'VIDEO',numHands:1});
+    try{hands=await make('GPU')}catch{hands=await make('CPU')}
+    }
+    if(!cam.srcObject)return;
+    cam.classList.add('on');m.textContent='On. Pinch thumb and finger to draw, let go to finish.';b.textContent='Hand drawing is on';track();
+  }catch(e){console.error(e);m.textContent='Hand tracking could not load. Check your internet, then try again.';b.disabled=false}
+};
+/* Drawing is an extra. Turning it off also turns the camera off. */
+function drawSetting(){
+  const on=$('drawBox').checked;$('camRow').hidden=!on;try{localStorage.setItem('drawMode',on?'1':'')}catch{}
+  if(!on&&cam.srcObject){cam.srcObject.getTracks().forEach(t=>t.stop());cam.srcObject=null;cam.classList.remove('on');cursor=smooth=null;pinched=false;$('camBtn').disabled=false;$('camBtn').textContent='Turn on hand drawing';$('camMsg').textContent='Off. You can draw with the mouse.'}
+}
+try{$('drawBox').checked=localStorage.getItem('drawMode')==='1'}catch{}
+$('drawBox').onchange=drawSetting;drawSetting();
+/* The extra settings stay folded away unless one of them is in use. */
+$('more').open=$('drawBox').checked||styleBox.value!=='funny';
+function track(){
+  if(!cam.srcObject)return;
+  const now=performance.now();
+  if(cam.readyState>=2&&cam.currentTime!==lastT){
+    lastT=cam.currentTime;const h=hands.detectForVideo(cam,now).landmarks[0];
+    if(h){
+      lastSeen=now;const vw=cam.videoWidth,vh=cam.videoHeight,s=Math.max(W/vw,H/vh);
+      const Q=i=>({x:W/2+(.5-h[i].x)*vw*s,y:H/2+(h[i].y-.5)*vh*s});
+      const a=Q(4),b=Q(8),r=dist(a,b)/(dist(Q(0),Q(9))||1),mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+      smooth=smooth?{x:smooth.x*.4+mid.x*.6,y:smooth.y*.4+mid.y*.6}:mid;
+      const was=pinched;pinched=pinched?r<.45:r<.28;cursor={...smooth,pinched};
+      if(!mouse){if(pinched)addPoint({...smooth});else if(was)finishStroke()}
+    }else if(now-lastSeen>300){smooth=cursor=null;if(pinched){pinched=false;if(!mouse)finishStroke()}}
+  }
+  requestAnimationFrame(track);
+}
+requestAnimationFrame(frame);
+
+/* ================= Voice: click once, speak, it stops by itself ================= */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let voiceOK=false,rec=null;
+function listen(lang,onText){
+  return new Promise(res=>{
+    let text='',err='',done=false;const end=()=>{if(done)return;done=true;clearTimeout(cap);if(rec===r)rec=null;res({text,err})};
+    const r=rec=new SR();r.lang=lang;r.interimResults=true;r.continuous=false;
+    r.onresult=e=>{text=[...e.results].map(x=>x[0].transcript).join(' ').replace(/\s+/g,' ').trim();onText&&onText(text)};
+    r.onerror=e=>{err=e.error};r.onend=end;
+    const cap=setTimeout(()=>{try{r.stop()}catch{}setTimeout(end,1500)},8000);
+    try{r.start()}catch{err='start';end()}
+  });
+}
+const VERR={'not-allowed':'Chrome is blocking the microphone. Allow it from the icon beside the address.','service-not-allowed':'This browser blocks speech recognition. Use Google Chrome.',network:'The microphone works, but the speech service cannot be reached. Check your internet, VPN or ad blocker, and use Google Chrome rather than Brave.','audio-capture':'No microphone was found.','language-not-supported':'This language is not supported. Pick another.','no-speech':'No speech was heard.',start:'Voice was busy. Try again.'};
+$('vBtn').onclick=async()=>{
+  const b=$('vBtn'),m=$('vMsg'),bar=$('meter').firstElementChild;voiceOK=false;
+  if(!SR){m.textContent='This browser has no speech recognition. Open the game in Google Chrome.';return}
+  b.disabled=true;let stream,ctx,peak=0,live=true;
+  try{
+    m.textContent='Waiting for microphone permission';
+    stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    ctx=new AudioContext();await ctx.resume();const an=ctx.createAnalyser();ctx.createMediaStreamSource(stream).connect(an);const d=new Float32Array(an.fftSize);
+    $('meter').hidden=false;
+    (function lvl(){if(!live)return;an.getFloatTimeDomainData(d);let s=0;for(const v of d)s+=v*v;const r=Math.sqrt(s/d.length);peak=Math.max(peak,r);bar.style.width=clamp(r*500,0,100)+'%';requestAnimationFrame(lvl)})();
+    const L=$('lang'),order=[L.value,...['en-IN','en-US'].filter(x=>x!==L.value)];let r;
+    for(const l of order){
+      m.textContent=`Say "fireball" now (${[...L.options].find(o=>o.value===l).text})`;r=await listen(l,t=>m.textContent='Hearing: '+t);
+      if(r.text){L.value=l;break}
+      if(r.err&&!['no-speech','language-not-supported'].includes(r.err))break;
+      if(peak<.01)break;
+    }
+    if(r.text){voiceOK=true;m.textContent=`Voice works. It heard "${r.text}". The game will listen for you.`}
+    else if(peak<.01)m.textContent='The microphone is allowed but silent. It may be muted, or Chrome may be using the wrong one. Choose it at chrome://settings/content/microphone.';
+    else m.textContent=r.err&&r.err!=='no-speech'?(VERR[r.err]||`Voice stopped with the error "${r.err}".`):'Your microphone picks up sound, but no words came back. Speak closer and louder, or try another language.';
+  }catch(e){m.textContent=e.name==='NotAllowedError'?VERR['not-allowed']:e.name==='NotFoundError'?VERR['audio-capture']:'The microphone could not be opened. Another app may be using it.'}
+  live=false;if(stream)stream.getTracks().forEach(t=>t.stop());if(ctx)ctx.close();$('meter').hidden=true;b.disabled=false;
+};
+
+/* ================= AI spells. Any failure returns null and the word list takes over. ================= */
+let aiReady=false;
+/* A small light shows how the last AI request went: green for the best model, yellow or orange for a backup model, red when the AI did not answer.
+   The server reads this from answers the game already asked for, so the light never costs a request. */
+let oldServer=false;
+const AILIGHT={best:['#9be29f','AI is on, with the best model'],backup:['#ffe45c','The best AI model has run out for now, so a backup model is answering'],last:['#ffb04a','Two AI models have run out for now, so the last one is answering'],
+ limit:['#ff8f7a','The AI is out of free requests for now, so the game is using its word list'],key:['#ff8f7a','The AI key was refused, so the game is using its word list'],network:['#ff8f7a','The AI could not be reached, so the game is using its word list. Check the internet'],
+ slow:['#ff8f7a','The AI did not answer in time, so the game used its word list'],other:['#ff8f7a','The AI did not answer, so the game is using its word list'],nokey:['#a9b9b8','There is no AI key, so the game is using its word list']};
+function showAI(s){
+  try{if(typeof s==='string')s=JSON.parse(s)}catch{s=null}
+  if(!s||!s.level||s.level==='unknown')return;
+  const out=s.level==='out',[col,why]=AILIGHT[out?s.why:s.level]||AILIGHT.other,who={best:'The best model',backup:'The backup',last:'That one'}[s.level],text=why+(!out&&s.left!=null?`. ${who} has ${s.left} free requests left today`:'')+'.',d=$('aiDot');
+  d.hidden=false;d.style.setProperty('--c',col);d.title=text;d.setAttribute('aria-label',text);d.textContent=out?'AI off':'AI';
+  if(aiReady&&!oldServer){const m=$('aiMsg');m.className=s.level==='best'?'ok':out?'bad':'off';m.textContent=s.level==='best'?'AI is on. Say or type anything you can imagine.'+(s.left!=null?` The best model has ${s.left} free requests left today.`:''):text}
+}
+fetch('/ai/status').then(r=>r.json()).then(d=>{aiReady=!!d.ready;const m=$('aiMsg');m.className=aiReady?'ok':'off';m.textContent=aiReady?'AI is on. Say or type anything you can imagine.':'AI is off because there is no key. The game is using its built-in word list.';showAI(aiReady?d.last:{level:'out',why:'nokey'});if(!d.current){oldServer=true;m.className='bad';m.textContent='The game was updated but the old server is still running. In the terminal press Ctrl+C, run python server.py again, then refresh this page.'}}).catch(()=>{$('aiMsg').className='off';$('aiMsg').textContent='AI is off. To turn it on, start the game with server.py. The game is using its built-in word list.'});
+async function ai(kind,data){
+  if(!aiReady)return null;const c=new AbortController(),t=setTimeout(()=>c.abort(),9000);
+  try{const r=await fetch('/ai/'+kind,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:c.signal});showAI(r.headers.get('X-AI'));return r.ok?await r.json():null}catch{showAI({level:'out',why:'slow'});return null}finally{clearTimeout(t)}
+}
+const oneEmoji=(s,alt)=>{const f=window.Intl&&Intl.Segmenter?[...new Intl.Segmenter().segment(String(s||'').trim())].map(x=>x.segment):[String(s||'').trim()];return f.find(x=>/\p{Extended_Pictographic}/u.test(x))||alt};
+const line=(s,n=110)=>String(s||'').replace(/\s+/g,' ').trim().slice(0,n);
+/* The AI supplies ideas. This code sets the limits, so no answer can break the game. */
+function aiCard(d,text,shape,neat){
+  const base=interpret(text,shape,neat),el=Object.hasOwn(EL,d.element)?d.element:base.el,c=clamp(Number(d.creativity)||5,1,10);
+  return{...base,emoji:oneEmoji(d.emoji,base.emoji),el,color:EL[el].c,weak:EL[el].weak,hints:(Array.isArray(d.weaknesses)?d.weaknesses:[]).map(w=>line(w,30).toLowerCase()).filter(Boolean).slice(0,3),
+    power:c>=8||(neat!==null&&neat>=.85)?3:2,creativity:c,pattern:['swarm','rain','giant'].includes(d.effect)?d.effect:base.pattern,repeat:false,backfire:shape!=='circle'&&d.unfair===true,line:line(d.announcer)||base.line,byAI:true};
+}
+const STOP={blocked:1,half:.5,weak:.25,none:0};
+/* How many hearts get through a counter. A 3-heart spell: no effect 3, barely helps 2, half blocked 1, blocked 0. */
+const lands=(full,stop)=>stop>=1?0:stop>=.5?Math.max(1,Math.floor(full/2)):stop>0?Math.max(1,Math.round(full*.75)):full;
+const hearts=n=>n+(n===1?' heart':' hearts');
+const aiJudge=d=>d&&Object.hasOwn(STOP,d.verdict)?{stop:STOP[d.verdict],why:line(d.reason),emoji:oneEmoji(d.emoji,'✨'),byAI:true}:null;
+const hintsOf=c=>c.hints&&c.hints.length?c.hints:c.weak.map(w=>WEAKNAME[w]);
+/* Sparks gather at the staff while the AI thinks. */
+async function brew(i,p,msg){
+  if(!aiReady)return p;say(msg);const s=spot(i),k=size(),col=i?'#6fdccb':'#ffb04a';act[i].lean=.5;
+  const iv=setInterval(()=>{const a=rnd(0,6.28),r=70*k;bits.push({x:s.x+(i?-1:1)*78*k+Math.cos(a)*r,y:s.y-210*k+Math.sin(a)*r,vx:-Math.cos(a)*2.6,vy:-Math.sin(a)*2.6-1.5,life:.7,c:col,s:rnd(2,5)})},30);
+  try{return await p}finally{clearInterval(iv);act[i].lean=0}
+}
+
+async function think(p){hoot.think=true;try{return await p}finally{hoot.think=false}}
+
+/* ================= Judge Hoot's ruling ================= */
+const TINT=j=>j.stop>=1?'#9be29f':j.stop>=.5?'#ffe45c':'#ff8f7a';
+const stamp=(j,ans,quiz)=>quiz?(j.stop>=1?'Correct!':j.stop?'Close!':ans?'Wrong!':'No answer!'):!ans?'No counter!':j.stop>=1?'Blocked!':j.stop>=.5?'Half blocked!':j.stop>0?'Barely helps!':'No effect!';
+/* Without j he is still deciding. */
+function showRuling(card,ans,j,i){
+  $('card').hidden=true;const b=$('rule');b.hidden=false;b.classList.remove('small');$('ro').textContent='';b.classList.toggle('done',!!j);b.style.setProperty('--tint',j?TINT(j):'#3d5c66');
+  $('rA').style.setProperty('--c',i?'var(--p1)':'var(--p0)');$('rB').style.setProperty('--c',i?'var(--p0)':'var(--p1)');
+  $('r0').textContent=P[i].name;$('rs').textContent=`${card.emoji} ${card.name}`;$('r1').textContent=P[1-i].name;$('ra').textContent=ans?nice(ans):'Nothing';
+  $('rv').textContent=j?stamp(j,ans,card.quiz):'Thinking';$('rw').textContent=j?j.why:'';$('rb').textContent=!j?'':j.byAI?'✨ Decided by AI':card.quiz||!ans||!aiReady?'':'AI did not answer, so the word list decided';
+}
+
+/* ================= The Daily Owl: when a duel ends, the AI writes a short report of it ================= */
+let events=[];
+const note=s=>events.push(line(s,300));
+async function report(w){
+  const win=P[w],lose=P[1-w],n=turns,top=best,list=events.length>12?[...events.slice(0,3),...events.slice(-9)]:events;
+  const d=await ai('story',{winner:win.name,loser:lose.name,events:list}),head=d&&line(d.headline,90),text=d&&line(d.story,480);
+  if(head&&text)return{head,text,by:'✨ Written by AI',ai:true};
+  return{head:`${win.name} wins the duel`,text:`${win.name} beat ${lose.name} in ${n} turns and still had ${hearts(win.hp)} and ${win.en} energy left.`+(top&&top.dmg?` The hardest hit was "${top.card.name}", for ${hearts(top.dmg)}.`:''),by:aiReady?'The AI reporter did not answer, so this is the short version':''};
+}
+async function party(id,w){
+  for(let n=0;n<12&&id===run;n++){const c=pick(['#ffb04a','#6fdccb','#f2ebdc','#ffe45c']),x=spot(w).x+rnd(-170,170)*size(),y=spot(w).y-rnd(190,400)*size();burst(x,y,c,36);rings.push({x,y,c,r:6,life:1,big:false});await sleep(230)}
+}
+
+/* ================= Duel ================= */
+/* Hearts are lost when a spell hits you. Energy is lost when your own spell is wasted. At zero of either you lose.
+   After FINAL turns it is sudden death: everything costs one more, so no duel drags on. */
+const HEARTS=5,ENERGY=3,MAXE=5,FINAL=4;
+/* How much more everything costs: 1 more after 4 turns, 2 more after 8, and so on. */
+const surge=()=>Math.max(0,Math.floor((turns-1)/FINAL));
+for(const i of[0,1])$('h'+i).innerHTML='<svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 20.5C5.5 15 1.5 11 1.5 6.6A5.2 5.2 0 0 1 12 4.3a5.2 5.2 0 0 1 10.5 2.3c0 4.4-4 8.4-10.5 13.9Z"/></svg>'.repeat(HEARTS)+'<span></span>';
+for(const i of[0,1])$('e'+i).innerHTML='<svg viewBox="0 0 16 24" aria-hidden="true"><path d="M9.6 1 2 13.6h5L5.4 23 14 10.2H8.9Z"/></svg>'.repeat(MAXE);
+let turns=0,run=0,vsAI=false,drawMode=false,best=null,closeAsk=null;
+const say=t=>$('prompt').textContent=t;
+/* Lights up the first n icons in a row. One that has just been lost pops. */
+function icons(box,n,label){box.setAttribute('aria-label',label);box.querySelectorAll('svg').forEach((v,k)=>{const on=k<n;if(v.classList.contains('on')&&!on){v.classList.remove('pop');v.getBoundingClientRect();v.classList.add('pop')}v.classList.toggle('on',on)})}
+function hud(){
+  P.forEach((p,i)=>{$('n'+i).textContent=p.name;$('w'+i).classList.toggle('on',turn===i);
+    icons($('h'+i),p.hp,`${p.hp} of ${HEARTS} hearts`);icons($('e'+i),p.en,`${p.en} energy`);$('h'+i).lastElementChild.textContent='🛡️'.repeat(p.ward);
+    $('f'+i).textContent=[p.ward?`Shield stops the next ${p.ward>1?p.ward+' hearts':'heart'}`:'',p.curse?`🌀 Cursed for ${p.curse.left} more turn${p.curse.left>1?'s':''}`:''].filter(Boolean).join('  ·  ')});
+  const r=$('round');r.hidden=!turns;r.textContent=surge()?`Sudden death · everything costs ${surge()} more`:'Turn '+turns;r.classList.toggle('final',surge()>0);
+}
+function hurt(i,n){const p=P[i],soak=Math.min(p.ward,n);p.ward-=soak;n=Math.min(n-soak,p.hp);p.hp-=n;if(n){act[i].hurt=1;pop(i,`-${n} ♥`,'#ff8f7a')}else pop(i,'Absorbed','#f2ebdc');hud();return n}
+/* Takes energy from a wizard whose own spell was wasted. Being hit never costs energy. */
+function tire(i,n){const p=P[i];n=Math.min(n,p.en);p.en-=n;act[i].hurt=.5;pop(i,`-${n} ⚡`,'#ffe45c');hud();return n}
+const alive=p=>p.hp>0&&p.en>0;
+$('cm').innerHTML='<b></b>'.repeat(10);
+function showCard(c){
+  const el=$('card');el.hidden=false;el.style.setProperty('--tint',c.color);el.style.animation='none';el.offsetWidth;el.style.animation='';
+  $('ce').textContent=c.emoji;$('cn').textContent=c.name;$('cn').classList.toggle('long',c.name.length>60);
+  $('cs').textContent=c.shape==='circle'?'🛡️ Shield':c.shape==='zigzag'?'🌀 Curse':c.quiz?'❓ Question':'⚔️ Attack';
+  $('cp').textContent=(c.shape==='circle'?'Stops the next '+'❤️'.repeat(c.power):c.shape==='zigzag'?`❤️ now, then ❤️ a turn for ${c.power-1} turn${c.power>2?'s':''}`:'Hits for '+'❤️'.repeat(c.power))+(c.up?'  ⚡ powered up':'')+(c.cost?`  ·  costs ${c.cost} ⚡ in sudden death`:'');
+  /* The AI's ideas for stopping a spell stay secret, so the defender has to think. Only the word list, which is much stricter, shows its hint. */
+  $('cw').textContent=c.quiz?'The right answer blocks it':c.repeat?`"${c.key}" was used before, so it only takes 1 heart`:c.byAI?`“${c.line}”`:c.shape==='circle'?(c.neat===null?'It lasts until you are hit':`Drawn ${Math.round(c.neat*100)}% neat`):'Weak to '+hintsOf(c).join(', ').replace(/, ([^,]*)$/,' or $1');
+  const score=c.byAI&&!c.rival&&!c.quiz?c.creativity:0;$('cm').hidden=!score;[...$('cm').children].forEach((b,n)=>b.classList.toggle('on',n<score));
+  $('cb').textContent=c.quiz?(c.made?'':c.byAI?'Riddle written by AI':aiReady?'From the built-in list, AI did not answer':''):c.byAI?c.rival?'✨ Created by AI':c.shape==='circle'?`Creativity ${c.creativity} of 10, says Judge Hoot`:c.creativity>=8?`Creativity ${c.creativity} of 10: one extra heart!`:`Creativity ${c.creativity} of 10. Reach 8 for an extra heart`:aiReady?'From the word list, AI did not answer':'';
+}
+const NAMES={triangle:'Attack',circle:'Shield',zigzag:'Curse'};
+function askShape(i){
+  strokeCol=i?'#6fdccb':'#ffb04a';$('dock').hidden=false;$('legend').hidden=false;$('say').hidden=true;cam.classList.add('draw');document.body.classList.add('drawing');
+  say(`${P[i].name}, draw your shape`);
+  return new Promise(res=>onShape=r=>{
+    if(!r.shape){sfx.bad();say(r.why);return}
+    onShape=null;cam.classList.remove('draw');document.body.classList.remove('drawing');sfx.rune();say(`${NAMES[r.shape]}! Drawn ${Math.round(r.neat*100)}% neat`);res(r);
+  });
+}
+const botShape=quiz=>pick(P[1].ward||quiz?['triangle','triangle','zigzag']:['triangle','triangle','triangle','triangle','triangle','triangle','triangle','zigzag','zigzag','circle']);
+async function aiShape(id,quiz){
+  strokeCol='#6fdccb';$('dock').hidden=true;say(`${P[1].name} is drawing`);
+  const shape=botShape(quiz),R=Math.min(W,H)*.14,cx=W/2,cy=H*.5;
+  const v=shape==='circle'?Array.from({length:41},(_,k)=>[Math.cos(k/40*6.28),Math.sin(k/40*6.28)]):shape==='triangle'?[[0,-1],[1,.8],[-1,.8],[0,-1]]:[[-1.5,.6],[-.8,-.6],[0,.6],[.8,-.6],[1.5,.6]];
+  stroke=[];fade=0;drawing=true;
+  for(let k=1;k<v.length;k++){const n=shape==='circle'?1:14;for(let j=0;j<n;j++){if(id!==run)return new Promise(()=>{});const u=j/n;stroke.push({x:cx+R*(v[k-1][0]*(1-u)+v[k][0]*u)+rnd(-3,3),y:cy+R*(v[k-1][1]*(1-u)+v[k][1]*u)+rnd(-3,3)});await sleep(18)}}
+  drawing=false;fade=1;sfx.rune();return{shape,neat:rnd(.4,.85)};
+}
+/* Typed or spoken text. Resolves '' when time runs out with nothing entered. */
+/* True when the player pressed Power up for the spell they have just cast. */
+let powerUp=false;
+function askText({title,ph,btn,secs,rand,boost}){
+  say(title);$('dock').hidden=false;$('legend').hidden=true;$('say').hidden=false;
+  const x=$('txt'),bar=$('timer').firstElementChild,mic=$('mic'),hint=$('hint');x.value='';x.placeholder=ph;x.setAttribute('aria-label',title);$('go').textContent=btn;$('rand').hidden=!rand;hint.textContent='';
+  /* boost: undefined hides the Power up button, false shows it switched off because there is too little energy */
+  const bo=$('boost');bo.hidden=boost===undefined;bo.disabled=!boost;bo.setAttribute('aria-pressed','false');bo.title=boost?'Spend 1 energy to make this spell take 1 more heart':'You need at least 2 energy to power up';
+  bo.onclick=()=>{const on=bo.getAttribute('aria-pressed')!=='true';bo.setAttribute('aria-pressed',on);hint.textContent=on?'Powered up. If it is blocked, you lose even more energy.':'';x.focus()};
+  mic.disabled=!SR;x.focus();
+  return new Promise(res=>{
+    let left=secs,last=performance.now(),open=true,auto=0,edits=0;
+    const close=v=>{if(!open)return;open=false;closeAsk=null;powerUp=!bo.hidden&&!bo.disabled&&bo.getAttribute('aria-pressed')==='true';clearInterval(iv);clearTimeout(auto);if(rec)try{rec.abort()}catch{}mic.classList.remove('on');$('dock').hidden=true;x.blur();res(v===null?null:x.value.trim())};
+    closeAsk=()=>close(null);
+    /* The clock waits while the microphone is open. */
+    const iv=setInterval(()=>{const n=performance.now();if(!rec&&!auto)left-=(n-last)/1000/pace;last=n;bar.style.width=clamp(left/secs)*100+'%';$('timer').classList.toggle('low',left<6);if(left<=0)close()},100);
+    $('form').onsubmit=e=>{e.preventDefault();if(x.value.trim())close();else hint.textContent='Type or say something first.'};
+    x.oninput=()=>{edits++;clearTimeout(auto);auto=0};
+    $('rand').onclick=()=>{clearTimeout(auto);auto=0;x.value=pick(rand);x.focus()};
+    const hear=async()=>{
+      if(!SR)return;if(rec){rec.stop();return}
+      clearTimeout(auto);auto=0;if(window.speechSynthesis)speechSynthesis.cancel();mic.classList.add('on');mic.textContent='Listening';hint.textContent='Speak now. It stops by itself.';const was=edits;
+      const r=await listen($('lang').value,t=>{if(open&&edits===was)x.value=t});
+      if(!open)return;mic.classList.remove('on');mic.textContent='Speak';
+      if(!r.text){hint.textContent=(VERR[r.err]||'Nothing was heard.')+' You can type instead.';x.focus();return}
+      if(edits===was){hint.textContent='Casting in a moment. Type to change it.';auto=setTimeout(()=>close(),1600)}
+    };
+    mic.textContent='Speak';mic.onclick=hear;if(voiceOK)hear();
+  });
+}
+async function takeTurn(i,id){
+  const me=P[i],foe=P[1-i],bot=vsAI&&i===1,stale=()=>id!==run;turn=i;turns++;const extra=surge();$('card').hidden=$('rule').hidden=true;hud();
+  if(extra&&(turns-1)%FINAL===0){say(`Sudden death! Everything costs ${extra} more`);announce(extra>1?`It gets worse! Everything now costs ${extra} more`:'Sudden death! Every hit costs one more heart, and every blocked spell costs one more energy');sfx.rune();await sleep(2400);if(stale())return}
+  if(me.curse){
+    const c=me.curse;say(`${c.name} still stings`);burst(spot(i).x,spot(i).y-100*size(),c.color,30);sfx.hit();hurt(i,c.dmg);if(--c.left<=0)me.curse=null;hud();await sleep(1300);if(stale()||!me.hp)return;
+  }
+  const style=!vsAI?'':styleBox.value==='mix'?pick(['funny','magic','riddle','logic']):styleBox.value,quiz=bot&&(style==='riddle'||style==='logic');
+  /* Without drawing, the words decide what kind of spell it is, so a player's shape is filled in later. */
+  const s=drawMode?await(bot?aiShape(id,quiz):askShape(i)):{shape:bot?botShape(quiz):null,neat:null};if(drawMode)await sleep(900);if(stale())return;
+  const ideas=s.shape==='circle'?WALLS:bot&&style==='magic'?MAGICS:SPELLS;let text,card;
+  if(quiz){
+    const d=style==='logic'?null:await brew(i,ai('rival_quiz',{used:me.said}),`${me.name} is thinking of a question`);if(stale())return;
+    if(d&&line(d.question)&&line(d.answer)){text=line(d.question,200);card=quizCard(text,[line(d.answer,40)],s,true)}
+    else if(style==='logic'){const[q,...a]=logicQuiz(me.said);text=q;card=quizCard(q,a,s,false);card.made=true}
+    else{const all=QUIZZES.riddle,left=all.filter(x=>!me.said.includes(x[0])),[q,...a]=pick(left.length?left:all);text=q;card=quizCard(q,a,s,false)}
+  }else if(bot){const d=await brew(i,ai('rival_spell',{style,shape:s.shape,used:me.said}),`${me.name} is muttering`);if(stale())return;text=d&&line(d.name,70)||pick(ideas);if(d&&d.name){card=aiCard({...d,unfair:false,creativity:int(4,8)},text,s.shape,s.neat);card.rival=true}}
+  else{text=await askText(!s.shape?{title:`${me.name}, say your spell`,ph:'Angry crows stealing your lunch',btn:'Cast',secs:40,rand:[...SPELLS,...WALLS],boost:me.en>=2}:{title:`${me.name}, name your ${NAMES[s.shape].toLowerCase()}`,ph:s.shape==='circle'?'Wall of sleepy elephants':'A storm of angry chickens',btn:'Cast',secs:30,rand:ideas,boost:me.en>=2});if(stale())return;text=text||pick(ideas)}
+  if(!card){const d=bot?null:await think(brew(i,ai('spell',{text,shape:s.shape,used:me.said}),'Judge Hoot is reading your spell'));if(stale())return;if(!s.shape)s.shape={attack:'triangle',shield:'circle',curse:'zigzag'}[d&&d.kind]||kindOf(text);card=d?aiCard(d,text,s.shape,s.neat):interpret(text,s.shape,s.neat,me.used)}
+  /* Power up: 1 energy buys 1 more heart. Professor Fizzle does it now and then, more often when he has energy to spare. */
+  const up=me.en>=2&&(bot?Math.random()<(me.en>=4?.6:.3):powerUp);if(up){me.en--;card.up=true}
+  card.power=s.shape==='circle'?(up?2:1):card.power+extra+(up?1:0);if(s.shape==='circle')card.cost=extra;
+  if(card.key)me.used.add(card.key);me.said.push(text);showCard(card);
+  if(up){hud();pop(i,'Power up!','#ffe45c');burst(spot(i).x+(i?-1:1)*78*size(),spot(i).y-210*size(),'#ffe45c',34);sfx.rune()}
+  if(card.backfire){say('Too greedy! The spell backfires');announce('Too greedy!');await sleep(1200);if(stale())return;burst(spot(i).x,spot(i).y-100*size(),card.color,60);sfx.hit();shake=14;tire(i,1);note(`${me.name} tried "${card.name}". It was too greedy and backfired on them.`);await sleep(1500);return}
+  if(s.shape==='circle'){me.ward=card.power;if(extra)tire(i,extra);sfx.ward();say(`${me.name} raises a shield`);announce(card.name);act[i].guard={color:card.color,emoji:card.emoji};hud();note(`${me.name} raised a shield: "${card.name}".`+(extra?` It cost ${extra} energy.`:''));await sleep(2200);act[i].guard=null;return}
+  let ans,j,lost,down=false;const ask2={spell:card.name,weak:hintsOf(card),used:foe.said2};
+  if(vsAI&&i===0){
+    /* Fizzle only invents his counter. Judge Hoot rules on it below, exactly as he does for a player. */
+    announce(card.name+'! '+card.line);say(card.line);const wait=sleep(2600),d=await ai('rival_counter',{...ask2,style,smart:Math.random()<.5});await wait;if(stale())return;ans=d&&line(d.text,60);
+    if(!ans){down=true;const good=Object.values(LEX).filter(x=>card.weak.includes(x.el)&&!foe.used.has(x.k)&&/^[a-z]+$/.test(x.k));ans=Math.random()<.4?'giant '+pick(good).k:Math.random()<.6?pick(Object.keys(LEX).filter(k=>/^[a-z]+$/.test(k))):''}
+  }else{
+    announce(card.quiz?card.name:card.name+'! '+card.line);if(voiceOK||card.byAI){say(card.line);await sleep(!voiceOK?1700:Math.min(card.quiz?11000:6000,1400+(card.name.length+card.line.length)*55));if(stale())return}
+    ans=await askText(card.quiz?{title:`${foe.name}, what is the answer?`,ph:'Your answer',btn:'Answer',secs:35}:{title:`${foe.name}, how do you stop it?`,ph:'What would stop this?',btn:'Defend',secs:15});
+  }
+  if(stale())return;ans=ans||'';
+  say('');showRuling(card,ans,null,i);const pause=sleep(ans?1100:500);
+  if(card.quiz)j=await judgeAnswer(ans,card);else if(ans&&!down)j=aiJudge(await think(ai('counter',{...ask2,text:ans})));
+  await pause;if(stale())return;
+  j=j||judge(ans,card,foe.used);if(!ans&&!card.quiz)j.why='The spell hits with full force';if(j.key)foe.used.add(j.key);if(ans&&!card.quiz)foe.said2.push(ans);
+  showRuling(card,ans,j,i);say('');hoot.bang=1;sfx.gavel();announce(stamp(j,ans,card.quiz)+' '+j.why);await sleep(1300+j.why.length*28);if(stale())return;
+  if(ans)act[1-i].guard={color:'#f2ebdc',emoji:j.emoji};
+  $('rule').classList.add('small');await launch(i,1-i,card,j.stop);act[1-i].guard=null;if(stale())return;
+  /* A curse takes 1 heart now and the rest one turn at a time. */
+  const dmg=s.shape==='zigzag'?1:lands(card.power,j.stop),later=Math.floor((card.power-1)*(1-j.stop)+.25);
+  /* A full block steals the wasted energy: the caster loses it and the defender gains it. */
+  if(j.stop>=1){const back=tire(i,1+extra),got=Math.min(back,MAXE-foe.en);foe.en+=got;hud();pop(1-i,got?`+${got} ⚡`:'Blocked','#9be29f');lost=`${me.name} lost ${back} energy`+(got?`, and ${foe.name} gained ${got}`:'');$('ro').textContent=got?`${foe.name} takes ${got} energy from ${me.name}`:`The spell is wasted. ${me.name} loses ${back} energy`}
+  else{
+    const real=hurt(1-i,dmg);lost=`${foe.name} lost ${hearts(real)}`;if(s.shape==='zigzag'&&foe.hp&&later){foe.curse={name:card.quiz?'That question':card.name,dmg:1,left:later,color:card.color};hud()}
+    $('ro').textContent=real?`${foe.name} loses ${hearts(real)}`:`${foe.name}'s shield absorbs it`;if(!best||real>best.dmg)best={dmg:real,card,by:me.name};
+  }
+  note([`${me.name} ${card.quiz?'asked':'cast'} "${card.name}"${card.up?' with a power up':''}.`,`${foe.name} answered "${ans||'nothing'}".`,`Judge Hoot ruled: ${stamp(j,ans,card.quiz)}`,card.quiz||!ans?'':j.why,`(${lost})`].filter(Boolean).join(' '));
+  await sleep(1900);
+}
+
+async function start(solo){
+  const id=++run;turns=0;events=[];vsAI=solo;drawMode=$('drawBox').checked;hoot.bang=0;best=null;turn=-1;shots=[];rings=[];const nm=(i,d)=>$('in'+i).value.trim()||d;
+  P=[0,1].map(i=>({name:nm(i,i?'Wizard Two':'Wizard One'),hp:HEARTS,en:ENERGY,ward:0,curse:null,used:new Set(),said:[],said2:[]}));if(solo&&P[1].name==='Wizard Two')P[1].name='Professor Fizzle';
+  portrait(0);portrait(1);$('title').hidden=$('end').hidden=true;$('hud').hidden=$('tools').hidden=false;hud();let i=solo?0:Math.random()<.5?0:1;
+  while(id===run&&alive(P[0])&&alive(P[1])){await takeTurn(i,id);i=1-i}
+  if(id!==run)return;
+  const w=alive(P[0])?0:1,tired=P[1-w].en<=0;if(tired)note(`${P[1-w].name} ran out of energy, so ${P[w].name} won.`);turn=w;hud();$('card').hidden=$('rule').hidden=$('dock').hidden=true;say(tired?`${P[1-w].name} is out of energy. ${P[w].name} wins!`:`${P[w].name} wins!`);sfx.win();announce(P[w].name+' wins!');party(id,w);
+  /* The report is asked for now, so it is usually ready when the end screen opens. */
+  const news=report(w);await sleep(1900);if(id!==run)return;say('');
+  $('ew').textContent=P[w].name+' wins!';$('eb').textContent=best&&best.dmg?`Hardest hit: ${best.card.emoji} ${best.card.name} by ${best.by}, for ${hearts(best.dmg)}.`:'';
+  $('ph').textContent='Stop the press!';$('pt').textContent='Our reporter is still writing.';$('pb').textContent='';$('end').hidden=false;$('again').focus();
+  const n=await news;if(id!==run)return;$('ph').textContent=n.head;$('pt').textContent=n.text;$('pb').textContent=n.by;if(n.ai)announce(n.head);
+}
+function home(){run++;onShape=null;drawing=false;turn=-1;P=[];shots=[];rings=[];act.forEach(a=>{a.guard=null;a.lean=0});if(closeAsk)closeAsk();if(window.speechSynthesis)speechSynthesis.cancel();cam.classList.remove('draw');document.body.classList.remove('drawing');say('');$('hud').hidden=$('dock').hidden=$('rule').hidden=$('card').hidden=$('tools').hidden=$('end').hidden=true;$('title').hidden=false}
+$('two').onclick=()=>start(false);$('one').onclick=()=>start(true);$('again').onclick=()=>start(vsAI);$('menu').onclick=$('quit').onclick=home;
+</script>
+</body>
+</html>

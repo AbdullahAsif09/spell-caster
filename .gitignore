@@ -1,0 +1,4 @@
+.env
+gemini-key.txt
+__pycache__/
+*.zip

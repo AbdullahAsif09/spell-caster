@@ -2,3 +2,5 @@
 gemini-key.txt
 __pycache__/
 *.zip
+public/
+.vercel/

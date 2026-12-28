@@ -843,7 +843,8 @@ let aiReady=false;
 let oldServer=false;
 const AILIGHT={best:['#9be29f','AI is on, with the best model'],backup:['#ffe45c','The best AI model has run out for now, so a backup model is answering'],last:['#ffb04a','Two AI models have run out for now, so the last one is answering'],
  limit:['#ff8f7a','The AI is out of free requests for now, so the game is using its word list'],key:['#ff8f7a','The AI key was refused, so the game is using its word list'],network:['#ff8f7a','The AI could not be reached, so the game is using its word list. Check the internet'],
- slow:['#ff8f7a','The AI did not answer in time, so the game used its word list'],other:['#ff8f7a','The AI did not answer, so the game is using its word list'],nokey:['#a9b9b8','There is no AI key, so the game is using its word list']};
+ slow:['#ff8f7a','The AI did not answer in time, so the game used its word list'],other:['#ff8f7a','The AI did not answer, so the game is using its word list'],
+ visitor:['#ff8f7a','You have used your share of AI requests for today, so the game is using its word list'],nokey:['#a9b9b8','There is no AI key, so the game is using its word list']};
 function showAI(s){
   try{if(typeof s==='string')s=JSON.parse(s)}catch{s=null}
   if(!s||!s.level||s.level==='unknown')return;

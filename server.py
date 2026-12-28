@@ -24,6 +24,9 @@ def load_env():
 
 load_env()
 PORT = int(os.environ.get("PORT", "8000"))
+ONLINE = False  # api/index.py turns this on when the game runs on Vercel
+# Online, each visitor gets this many AI requests in 24 hours, so one person cannot use up the free limit. A duel takes 15 to 20.
+VISITOR_LIMIT = int(os.environ.get("VISITOR_LIMIT", "60"))
 API = os.environ.get("GEMINI_URL", "https://generativelanguage.googleapis.com/v1beta/models")
 # Tried in order. If one is out of free requests, the next one is used.
 GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
@@ -146,6 +149,24 @@ def note_ai(model=None, left=None, why=""):
     LAST = {"level": level, "left": int(left) if str(left or "").isdigit() else None}
 
 
+VISITS, VISITS_LOCK = {}, threading.Lock()
+
+
+def allow(visitor):
+    """Counts one AI request for this visitor. False when they have used up their share of the last 24 hours."""
+    now = time.time()
+    with VISITS_LOCK:
+        for who in [w for w, times in VISITS.items() if times[-1] < now - 86400]:
+            del VISITS[who]
+        recent = [t for t in VISITS.get(visitor, []) if t > now - 86400]
+        ok = len(recent) < VISITOR_LIMIT
+        if ok:
+            recent.append(now)
+        if recent:
+            VISITS[visitor] = recent
+        return ok
+
+
 def post(model, body):
     if is_groq():
         url, auth = GROQ_API, {"Authorization": f"Bearer {KEY}", "User-Agent": "python-client/1.0"}
@@ -217,21 +238,26 @@ def ask(prompt, schema):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def send(self, code, body, kind="application/json"):
+    def send(self, code, body, kind="application/json", ai=None):
         body = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(code)
         self.send_header("Content-Type", kind + "; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("X-AI", json.dumps(LAST))
+        self.send_header("X-AI", json.dumps(ai or LAST))
         self.end_headers()
         self.wfile.write(body)
 
     def ours(self):
-        """Only the game page on this computer may use the key."""
-        ok = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
+        """Only the game page itself may use the key. Vercel only passes on requests for the game's own addresses."""
+        host = self.headers.get("Host")
+        ok = {host} if ONLINE else {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
         origin = self.headers.get("Origin")
-        return self.headers.get("Host") in ok and (not origin or origin.split("//")[-1] in ok)
+        return host in ok and (not origin or origin.split("//")[-1] in ok)
+
+    def visitor(self):
+        """The visitor's address. Vercel writes this header itself, so a visitor cannot fake it."""
+        return self.headers.get("X-Real-IP") or self.client_address[0]
 
     def do_GET(self):
         path = self.path.split("?")[0]
@@ -258,6 +284,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, {"error": str(e)})
         if not KEY:
             return self.send(503, {"error": "No key"})
+        if ONLINE and not allow(self.visitor()):
+            return self.send(429, {"error": "This visitor has used up today's AI requests"}, ai={"level": "out", "why": "visitor"})
         t = time.time()
         try:
             out, model = ask(prompt, schema)
@@ -265,7 +293,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, out)
         except Gone as e:
             print(f"  AI {kind} failed, the game uses its word list. {e}")
-            self.send(502, {"error": str(e)})
+            # The details can name the key's account, so online they stay in the server's own log.
+            self.send(502, {"error": "The AI did not answer" if ONLINE else str(e)})
 
     def log_message(self, *a):
         pass

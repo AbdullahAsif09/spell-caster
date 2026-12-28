@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "mkdir -p public && cp spell-caster.html public/index.html",
+  "outputDirectory": "public",
+  "functions": { "api/index.py": { "maxDuration": 30 } },
+  "rewrites": [{ "source": "/ai/:kind", "destination": "/api?kind=:kind" }]
+}

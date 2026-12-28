@@ -11,6 +11,20 @@ A wizard duel you play with your voice and your imagination. Say any spell you c
 
 Never share or upload `.env`. If you leave the key blank, the server asks for it and saves it in `gemini-key.txt`, so keep that private too.
 
+## Put it online
+
+The game can run on [Vercel](https://vercel.com)'s free Hobby plan. `vercel.json` has the settings: Vercel serves the page, and `api/index.py` runs the AI part of `server.py`.
+
+1. Push this folder to a GitHub repository. `.gitignore` keeps `.env` out of it.
+2. In Vercel, choose **Add New > Project** and import the repository. Leave the build settings as they are.
+3. Under **Environment Variables**, add `GROQ_API_KEY` with your own Groq key, then deploy.
+
+Good to know:
+
+- All visitors share your key's free limit. Each visitor gets about 60 AI requests in 24 hours, enough for 3 duels, and then plays with the word list. Add `VISITOR_LIMIT` in Vercel to raise or lower it. The count is kept in memory, so it starts again whenever Vercel restarts the server part.
+- After you change an environment variable, redeploy to apply it.
+- "Duel a friend" is still for two people at the same computer.
+
 ## Play
 
 **Say a spell to attack. Say an idea to defend.** You can speak or type.
